@@ -282,6 +282,17 @@ Under `/api/v1/organizations/{orgId}/alerts`. Reading needs `incident.read`; cha
 
 **Delivery** — webhook bodies are JSON: `type` (`alert.firing`, `alert.resolved`, `alert.test`), `subject`, `text`, `rule` {id, name, metric, operator, threshold, windowSeconds, severity}, `service` {id, name}, `incident` {id, title}, `value`, `message`, `startedAt`, `resolvedAt`, `url`; headers `X-PulseOps-Event` and `User-Agent: PulseOps-Alerts/1.0`; redirects are not followed; a 2xx answer counts as delivered. Slack receives `{"text": …}`. Email goes through the configured SMTP server. Failed deliveries are retried on later runs, up to 3 attempts within 24 hours. Before every webhook call the host is resolved and loopback, private, link-local, carrier-grade-NAT and metadata addresses are refused unless `PULSEOPS_ALLOW_PRIVATE_WEBHOOKS=true` (self-hosted only).
 
+## Analytics (JWT; permission `analytics.read`) — Phase 16
+
+Under `/api/v1/organizations/{orgId}/analytics`, same `from`/`to`/`step` rules as monitoring (default last hour, ≤ 31 days).
+
+| Endpoint | Returns |
+|---|---|
+| `GET /traffic?from&to&step&projectId` | Organization-wide series (requests, req/s, server/client errors, error rate, avg/p50/p95/p99 from merged histograms) of all active services, or one project |
+| `GET /endpoints?from&to&projectId&sort&limit` | Endpoints across services with their service, ranked like the service endpoint list (`sort` = requests, errors, error_rate, p95, p99, avg, route; default 10) |
+| `GET /incidents?from&to&step` | Incidents detected in the period: opened, automatic, resolved, active now, by severity; time to acknowledge and to resolve (average and median seconds, with counts); opened/resolved per step; services most involved; anomalies by metric (serious = high/critical); most common leading root-cause hypotheses; alert rules that fired most, with average firing duration |
+| `GET /reliability?from&to&projectId` | Per service: requests, availability (share not answered 5xx; null without traffic), error rate, p95, incidents and anomalies in the period — least available first |
+
 ## ML service (internal)
 
 `POST {PULSEOPS_ML_URL}/v1/detect` with header `X-PulseOps-ML-Secret` — see `ml-service/README.md`. Not exposed to customers.

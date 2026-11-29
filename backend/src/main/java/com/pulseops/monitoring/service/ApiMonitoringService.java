@@ -23,10 +23,12 @@ import com.pulseops.common.persistence.LikePatterns;
 import com.pulseops.common.tenancy.OrgAccess;
 import com.pulseops.monitoring.service.MonitoringViews.DatabaseTotals;
 import com.pulseops.monitoring.service.MonitoringViews.EndpointList;
+import com.pulseops.monitoring.service.MonitoringViews.EndpointRanking;
 import com.pulseops.monitoring.service.MonitoringViews.EndpointView;
 import com.pulseops.monitoring.service.MonitoringViews.Health;
 import com.pulseops.monitoring.service.MonitoringViews.OrganizationOverview;
 import com.pulseops.monitoring.service.MonitoringViews.SeriesPoint;
+import com.pulseops.monitoring.service.MonitoringViews.ServiceEndpointView;
 import com.pulseops.monitoring.service.MonitoringViews.ServiceOverview;
 import com.pulseops.monitoring.service.MonitoringViews.ServiceSummary;
 import com.pulseops.monitoring.service.MonitoringViews.TimeSeries;
@@ -132,6 +134,40 @@ public class ApiMonitoringService {
         List<EndpointView> sorted = new ArrayList<>(all);
         sorted.sort(comparator(order));
         return new EndpointList(serviceId, Window.of(window), order, all.size(),
+                List.copyOf(sorted.subList(0, Math.min(size, sorted.size()))));
+    }
+
+    /** Requests and merged latency of the whole organization (or one project) over time. */
+    @Transactional(readOnly = true)
+    public TimeSeries organizationSeries(OrgAccess access, TimeWindow window, UUID projectId) {
+        Map<Instant, LatencyStats> byBucket = new HashMap<>();
+        jdbc.query(MonitoringSql.ORGANIZATION_SERIES,
+                rs -> {
+                    byBucket.put(rs.getTimestamp("t").toInstant(), LatencyStats.read(rs));
+                },
+                window.stepSeconds(), window.stepSeconds(), access.organizationId(), ts(window.from()),
+                ts(window.to()), projectId, projectId);
+        return new TimeSeries(null, null, null, Window.of(window), fill(window, byBucket));
+    }
+
+    /** Endpoints across all services, ranked like the per-service list. */
+    @Transactional(readOnly = true)
+    public EndpointRanking topEndpoints(OrgAccess access, TimeWindow window, UUID projectId, String sort,
+                                        Integer limit) {
+        String order = sort == null || sort.isBlank() ? "requests" : sort.trim().toLowerCase(Locale.ROOT);
+        if (!SORTS.contains(order)) {
+            throw ApiException.badRequest("INVALID_SORT", "sort must be one of " + String.join(", ", SORTS));
+        }
+        int size = limit == null ? 10 : Math.max(1, Math.min(limit, MAX_ENDPOINT_LIMIT));
+        List<ServiceEndpointView> all = jdbc.query(MonitoringSql.ORGANIZATION_ENDPOINTS,
+                (rs, n) -> new ServiceEndpointView(rs.getObject("service_id", UUID.class), rs.getString("service_name"),
+                        endpoint(rs, window)),
+                access.organizationId(), ts(window.from()), ts(window.to()), projectId, projectId,
+                MAX_ENDPOINTS_SCANNED);
+        Comparator<EndpointView> c = comparator(order);
+        List<ServiceEndpointView> sorted = new ArrayList<>(all);
+        sorted.sort((a, b) -> c.compare(a.endpoint(), b.endpoint()));
+        return new EndpointRanking(Window.of(window), order, all.size(),
                 List.copyOf(sorted.subList(0, Math.min(size, sorted.size()))));
     }
 

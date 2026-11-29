@@ -542,6 +542,19 @@ class FullJourneyIntegrationTest {
         call(carol, delete(rulePath), null, 204);
         call(carol, delete(orgApi + "/alerts/channels/" + channelId), null, 204);
 
+        // 12. Analytics (Phase 16): organization traffic, endpoint ranking, incident statistics, reliability.
+        JsonNode traffic = body(call(carol, get(orgApi + "/analytics/traffic"), null, 200));
+        assertThat(traffic.get("points").size()).isGreaterThan(0);
+        assertThat(body(call(carol, get(orgApi + "/analytics/endpoints?sort=p95"), null, 200)).get("sort").asText())
+                .isEqualTo("p95");
+        call(carol, get(orgApi + "/analytics/endpoints?sort=random"), null, 400);
+        JsonNode incidentStats = body(call(carol, get(orgApi + "/analytics/incidents"), null, 200));
+        assertThat(incidentStats.get("opened").asLong()).as("automatic and manual incidents").isGreaterThanOrEqualTo(2);
+        assertThat(incidentStats.get("timeToResolve").get("count").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(incidentStats.get("series").size()).isGreaterThan(0);
+        JsonNode reliability = body(call(carol, get(orgApi + "/analytics/reliability"), null, 200));
+        assertThat(reliability.get("services").toString()).contains("checkout");
+
         call(carol, get(monitoring + "/summary?from=not-a-time"), null, 400);
         Session mallory = registerAndLogin("mallory-" + suffix + "@it.test");
         call(mallory, get(monitoring + "/summary"), null, 404);
@@ -552,6 +565,7 @@ class FullJourneyIntegrationTest {
         call(mallory, get(incidentPath + "/analysis"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/alerts/rules"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/alerts/events"), null, 404);
+        call(mallory, get("/api/v1/organizations/" + orgId + "/analytics/incidents"), null, 404);
     }
 
     @Test

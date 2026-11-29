@@ -76,6 +76,32 @@ final class MonitoringSql {
             + "JOIN projects p ON p.id = s.project_id AND p.deleted_at IS NULL AND p.status = 'active' "
             + "WHERE" + RANGE + "AND (?::uuid IS NULL OR s.project_id = ?)";
 
+    /** step, step, org, from, to, project, project: requests and merged latency of all active services. */
+    static final String ORGANIZATION_SERIES = """
+            SELECT to_timestamp(floor(extract(epoch FROM m.bucket_start) / ?) * ?) AS t,
+            """ + STATS_COLUMNS + """
+            FROM api_metrics m
+            JOIN services s ON s.id = m.service_id AND s.deleted_at IS NULL AND s.status = 'active'
+            JOIN projects p ON p.id = s.project_id AND p.deleted_at IS NULL AND p.status = 'active'
+            WHERE""" + RANGE + """
+            AND (?::uuid IS NULL OR s.project_id = ?)
+            GROUP BY 1
+            """;
+
+    /** org, from, to, project, project, limit: endpoints of all services, busiest first. */
+    static final String ORGANIZATION_ENDPOINTS = """
+            SELECT m.service_id, s.name AS service_name, m.http_method, m.route_template, max(m.bucket_start) AS last_seen,
+            """ + STATS_COLUMNS + """
+            FROM api_metrics m
+            JOIN services s ON s.id = m.service_id AND s.deleted_at IS NULL AND s.status = 'active'
+            JOIN projects p ON p.id = s.project_id AND p.deleted_at IS NULL AND p.status = 'active'
+            WHERE""" + RANGE + """
+            AND (?::uuid IS NULL OR s.project_id = ?)
+            GROUP BY m.service_id, s.name, m.http_method, m.route_template
+            ORDER BY sum(m.request_count) DESC
+            LIMIT ?
+            """;
+
     /** JVM runtime metric names (OpenTelemetry semantic conventions, Java agent 2.x). */
     static final String CPU = "jvm.cpu.recent_utilization";
     static final String MEMORY_USED = "jvm.memory.used";

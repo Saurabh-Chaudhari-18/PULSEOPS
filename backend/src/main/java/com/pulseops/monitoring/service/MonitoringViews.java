@@ -71,4 +71,11 @@ public final class MonitoringViews {
     public record RuntimeMetrics(UUID serviceId, Window window, boolean available, List<String> metricNames,
                                  List<RuntimePoint> points) {
     }
+
+    /** An endpoint with the service it belongs to (organization-wide rankings). */
+    public record ServiceEndpointView(UUID serviceId, String serviceName, EndpointView endpoint) {
+    }
+
+    public record EndpointRanking(Window window, String sort, int totalEndpoints, List<ServiceEndpointView> endpoints) {
+    }
 }
