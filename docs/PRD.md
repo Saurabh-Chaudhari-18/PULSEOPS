@@ -60,3 +60,37 @@ All 24 criteria from the product brief, including: full onboarding works end-to-
 ## 9. Phases
 
 Implementation proceeds through Phases 0–19 in order (see IMPLEMENTATION_STATUS.md). A phase is complete only when its acceptance criteria pass.
+
+## 10. Definition of Done — status (2026-11-29)
+
+"Verified" means tests or a live run passed on the developer PC; "code complete" means written and checked in the build workspace (offline compile checks, SQL executed on PostgreSQL 16 under RLS, unit tests on a JDK-only harness, frontend type check against stubs) but not yet run on the PC. Details per phase: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
+| # | Criterion | Status |
+|---|---|---|
+| 1 | A customer can register | Verified (journey test; screens on the PC) |
+| 2 | An organization can be created | Verified |
+| 3 | Users and roles can be managed | Verified in the API (journey); team screen not yet walked through on the PC |
+| 4 | Projects and services can be created | Verified (API and screens) |
+| 5 | Integration credentials can be generated and revoked | Verified; rotation in the UI is code complete |
+| 6 | A Java Spring Boot application can connect | Verified (sample order service with the OpenTelemetry agent) |
+| 7 | REST-based applications can connect | Verified |
+| 8 | OpenTelemetry metrics, logs and traces can be ingested | Verified (OTLP/HTTP protobuf) |
+| 9 | API performance can be monitored | API verified; screens code complete |
+| 10 | Database operations can be inspected | API verified; screens code complete |
+| 11 | Application logs can be searched | API verified; screen code complete |
+| 12 | Distributed traces can be investigated | API verified; screens code complete |
+| 13 | Abnormal patterns can be detected | Verified live (slow-database fault produced anomalies) |
+| 14 | Related anomalies can be correlated | Verified live (one critical incident with evidence) |
+| 15 | Incidents can be created and resolved | API verified; screens code complete |
+| 16 | Root cause hypotheses with evidence | Code complete |
+| 17 | Alert rules can be configured | Code complete |
+| 18 | Multi-tenant isolation tests pass | Pass on the PC through Phase 13; Phase 14–17 checks code complete |
+| 19 | Security tests pass | Pass on the PC through Phase 13; web API limit tests code complete |
+| 20 | Performance tests are documented | **Not met** — plan and instructions documented, no measured results yet |
+| 21 | Cloud SaaS deployment is prepared | Prepared (images, Compose template, HTTPS and multi-instance guidance); not deployed |
+| 22 | Self-hosted deployment works | **Not yet verified** — images not built yet |
+| 23 | Documentation is complete | Done |
+| 24 | A sample application demonstrates the integration | Verified |
+
+PulseOps v1.0 is therefore **not complete** until the PC runs listed in IMPLEMENTATION_STATUS (final validation) pass and a load test is measured. It is not claimed to be production-ready.
+

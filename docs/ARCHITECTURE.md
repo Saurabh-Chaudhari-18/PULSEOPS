@@ -1,66 +1,90 @@
 # PulseOps — Architecture
 
+This describes the system as built. Design decisions and their reasons are in [DECISIONS.md](DECISIONS.md) (ADR numbers below).
+
 ## 1. Shape
 
-**Modular monolith** (Spring Boot, Java 21) + **separate Python ML service** (FastAPI) + **React SPA**. One PostgreSQL 16 database. No Kafka, no premature microservices (ADR-001/002).
+**Modular monolith** (Spring Boot 3.5, Java 21) + **stateless Python ML service** (FastAPI) + **React single-page app**, over one PostgreSQL 16 database. No message broker and no microservices in v1 (ADR-001/002).
 
 ```
-Customer Application
-  ├─ OTel Java Agent ──► OTLP HTTP ─┐
-  ├─ OTel SDKs ───────► OTLP HTTP ──┤
-  └─ REST client ────► /api/v1/ingest ─┤
-                                       ▼
-                   ┌────────────────────────────────────┐
-                   │  PulseOps Backend (Spring Boot)    │
-                   │  ingest → auth → tenant check →    │
-                   │  validate → process → store        │
-                   │  ────────────────────────────────  │
-                   │  metrics | logs | traces | db-ops  │
-                   │  incidents | alerts | RBAC | audit │
-                   └───────┬──────────────────┬─────────┘
-                           │ JDBC             │ HTTP (internal)
-                           ▼                  ▼
-                     PostgreSQL 16      ML Service (FastAPI)
-                     (RLS enforced)     anomaly detection,
-                           ▲            correlation scoring, RCA
-                           │
-                   React Dashboard ◄── REST + SSE ── Backend
+Customer application
+  ├─ OpenTelemetry Java agent ─► OTLP/HTTP protobuf ─┐
+  ├─ OpenTelemetry SDKs ───────► OTLP/HTTP protobuf ─┤   /otlp/v1/{traces,logs,metrics}
+  └─ any HTTP client ──────────► REST JSON ──────────┤   /api/v1/ingest/v1/events
+                                                     ▼
+                  ┌───────────────────────────────────────────────┐
+                  │ PulseOps backend (Spring Boot)                │
+                  │ ingestion: key → tenant → validate → redact → │
+                  │   bounded queue → processing → storage        │
+                  │ read models: monitoring, database, logs,      │
+                  │   traces, analytics                           │
+                  │ jobs (every minute / hour): detection →       │
+                  │   correlation → RCA; alerts; retention        │
+                  │ web API: auth, orgs, RBAC, incidents, alerts, │
+                  │   settings, audit                             │
+                  └───────┬──────────────────────────┬────────────┘
+                          │ JDBC (RLS)               │ HTTP, shared secret
+                          ▼                          ▼
+                    PostgreSQL 16             ML service (FastAPI)
+                    FORCE RLS on every        robust-statistics
+                    tenant table              anomaly detection
+                          ▲
+  React app ── REST (TanStack Query, refetch every 1–5 min on live ranges) ── backend
 ```
 
-## 2. Backend Modules (packages under `com.pulseops`)
+In the Docker deployment an unprivileged nginx container serves the app and proxies `/api` and `/otlp` to the backend, so browsers and agents see a single origin (ADR-030).
 
-`auth`, `user`, `organization`, `rbac`, `project`, `service` (managed services), `integration`, `credential`, `ingest`, `processing`, `metrics`, `logs`, `traces`, `dbmonitor`, `anomaly`, `incident`, `correlation`, `rca`, `recommendation`, `alert`, `analytics`, `audit`, `retention`, plus `common` (shared config, errors, security, tenancy).
+## 2. Backend modules (packages under `com.pulseops`)
 
-**Rules:** each module exposes `api` (controllers + DTOs) and `service`; `repository` and `domain` are module-private. No controller calls another module's repository. No giant classes. DTOs + validation at the boundary; MapStruct-style manual mappers (no runtime magic).
+| Module | Responsibility |
+|---|---|
+| `auth`, `user` | Registration, verification, login, refresh-token rotation, password reset, profile |
+| `organization`, `rbac` | Organizations, members, roles and permissions |
+| `project`, `appservice`, `integration`, `credential` | Projects, services, integration status and guides, integration keys |
+| `ingest`, `otlp`, `processing` | REST and OTLP receivers, redaction, queue, normalisation, storage (`TelemetryStore`) |
+| `monitoring` | API, runtime and database read models; health rules |
+| `explore` | Log search and histogram, trace search and assembly |
+| `anomaly` | Detection job, ML client, anomaly storage and merge |
+| `incident` | Correlation, incident lifecycle, comments, timeline, evidence |
+| `rca` | Signal collection, root-cause rules, historical matching |
+| `alert` | Rules, channels, evaluator, delivery with retries |
+| `analytics` | Organization-wide traffic, rankings, incident statistics, reliability |
+| `retention` | Retention policies and the hourly cleanup job |
+| `audit` | Append-only audit log |
+| `common` | Configuration, security chains, tenancy, errors, web limits, mail |
 
-## 3. Data Flow
+**Rules:** each module exposes `api` (controllers, DTOs) and `service`; storage stays inside its module. No controller reaches into another module's repository. Parameterised SQL only.
 
-1. **Ingestion** (`/api/v1/ingest/**`, OTLP paths): authenticate integration credential (hashed lookup) → resolve org/project/service scope → validate payload (size, structure, timestamp) → **202 Accepted** → async processing queue (in-process, bounded).
-2. **Processing:** normalize → redact headers/attributes → route-template extraction (low cardinality) → write raw bounded records + upsert 1-minute aggregates.
-3. **Detection:** scheduled job ships recent aggregates to ML service → anomalies persisted with evidence.
-4. **Correlation:** anomalies grouped into incidents (service/project/time window/trace IDs/error fingerprints); dedupe via incident `dedup_key`.
-5. **RCA:** rule engine evaluates evidence patterns → hypotheses with confidence + recommendations.
-6. **Alerts:** rule evaluator over aggregates/incidents → notification adapter (email/SMTP first; extensible).
-7. **Dashboard:** REST + pagination everywhere; SSE for live incident/anomaly updates.
+## 3. Data flow
+
+1. **Ingestion** (ADR-015/016/019): the key's SHA-256 hash is looked up under a hash-scoped RLS policy → tenant, project and service resolved → payload validated (size, structure, timestamps, IDs) → secrets redacted → **202 Accepted** → in-memory bounded queue (503 when full).
+2. **Processing:** route templates (low cardinality), one-minute API aggregates with mergeable latency histograms, spans (deduplicated per tenant), logs, database calls, runtime metric points.
+3. **Detection** (ADR-023/024), every minute: services with recent data are found via a transaction-local discovery policy; each service's series (requests, p95, errors, database p95, pool use, busiest endpoints) is built under its tenant and sent to the ML service; findings are stored and merged by the backend.
+4. **Correlation** (ADR-025): anomalies in the same project and time window join one active automatic incident; incidents auto-resolve when their anomalies end.
+5. **Root-cause analysis** (ADR-027): for new or grown incidents, signals for the incident period are compared with the period before; nine rules produce ranked hypotheses with bounded confidence; TF-IDF cosine similarity finds similar resolved incidents. Stored as recommendations; the timeline notes when the leading hypothesis changes.
+6. **Alerts** (ADR-028), every minute: rules over the same read models or over incidents open and resolve firing episodes; deliveries go to email, webhook or Slack with retries.
+7. **Retention** (ADR-029), hourly: per tenant and data type, in batches.
+8. **Dashboard:** REST with keyset pagination for lists; the web app refreshes live time ranges by polling (no server push in v1).
 
 ## 4. Tenancy
 
-JWT carries user id; org membership resolved per request; every repository query filters by `organization_id`; per-transaction `SET LOCAL app.current_org_id` + PostgreSQL **FORCE RLS** as the backstop (ADR-006). App connects as non-owner `pulseops_app` role.
+The JWT carries only the user's identity. Organization membership and permissions are resolved from the database on every request; non-members get 404 (ADR-009). Every pooled connection checkout sets `app.current_org_id` and `app.current_user_id`, and PostgreSQL **FORCE ROW LEVEL SECURITY** applies to every tenant table as the backstop (ADR-006). The application role `pulseops_app` owns the schema (so Flyway can migrate it) but is not a superuser and has no `BYPASSRLS`, so `FORCE` still binds it. Background jobs act on one tenant at a time through `TenantContext`, and see across tenants only through narrow, read-only, transaction-local discovery policies.
 
-## 5. Telemetry Storage
+## 5. Telemetry storage
 
-Aggregates-first (ADR-007): `api_metrics` is (service, route, method, status_class, minute bucket) with count/error/duration stats. Raw `telemetry_events`, `application_logs`, `distributed_traces` (spans), `database_operations` are bounded by retention policies + cleanup jobs; BRIN indexes on time. `TelemetryStore` interface isolates storage for a future ClickHouse backend.
+Aggregates first (ADR-007): `api_metrics` per service, route, method, status class and minute with count, errors and a latency histogram. Raw spans, logs, database calls, events and metric points are kept for a configurable number of days and deleted by the retention job; time columns use BRIN indexes. Storage sits behind `TelemetryStore`, so a columnar store could replace PostgreSQL for raw data later.
 
-## 6. ML Service
+## 6. ML service
 
-Stateless FastAPI over scikit-learn/pandas/SciPy. Endpoints (internal network only, shared-secret auth):
-- `POST /v1/detect` — metric window in, anomalies out (z-score, rolling percentiles, Isolation Forest, baseline comparison; tuned against false positives).
-- `POST /v1/similarity` — incident text in, TF-IDF/cosine matches out.
-Deterministic core logic lives in `app/core/` (pure functions, fully unit-tested); API layer is thin.
+Stateless FastAPI service with no database access (ADR-024). `POST /v1/detect` takes per-minute series and returns findings; `GET /health` is unauthenticated for container health checks. Detection uses robust statistics over NumPy — median and MAD baselines, robust z-scores, minimum practical changes per metric (ADR-023) — chosen over model-based methods for explainability and to fit an 8 GB machine. Requests are authenticated with a shared secret and bounded in size. Historical incident similarity (TF-IDF) runs in the backend, next to the data it reads.
 
-## 7. Deployment
+## 7. Frontend
 
-Same codebase, two profiles:
-- **dev-lite:** backend + Postgres + ML service, no Docker required, minimal memory.
-- **full (self-hosted):** Docker Compose — postgres, backend, ml-service, frontend (nginx), optional prometheus+grafana.
-All config via environment variables; `.env.example` documents every variable; no hardcoded secrets or URLs.
+React 19 + TypeScript, MUI 7, TanStack Query 5, React Router 7 (ADR-026). The access token lives only in memory; the refresh token is an HttpOnly cookie scoped to `/api/v1/auth`, and refreshes are serialised across tabs with Web Locks. Navigation and actions follow the permissions the backend reports for the current organization. Charts never draw missing data as zero and always offer a table view; health colours always come with words.
+
+## 8. Deployment
+
+One codebase, configured entirely by environment variables:
+- **dev-lite:** PostgreSQL, backend, ML service and the Vite dev server run natively (no Docker needed) — [DEVELOPMENT.md](DEVELOPMENT.md).
+- **Docker Compose (self-hosted, and the template for SaaS):** `postgres`, `backend`, `ml`, `web`, with health checks and memory limits — [DEPLOYMENT.md](DEPLOYMENT.md).
+- **CI:** GitHub Actions builds and tests all three components, verifies migrations and RLS, audits npm dependencies, and builds the images; Dependabot proposes updates weekly.

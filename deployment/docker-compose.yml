@@ -1,0 +1,98 @@
+# PulseOps — self-hosted stack (PostgreSQL, backend, ML service, web UI).
+#
+#   cd deployment
+#   cp .env.example .env        # then fill in the secrets (see docs/DEPLOYMENT.md)
+#   docker compose up -d --build
+#
+# Only the web container publishes a port; it serves the UI and proxies /api and /otlp.
+# Memory limits keep the whole stack under ~2 GB, suitable for an 8 GB machine.
+
+name: pulseops
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=50"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Set POSTGRES_SUPERUSER_PASSWORD in deployment/.env}
+      PULSEOPS_DB_PASSWORD: ${PULSEOPS_DB_PASSWORD:?Set PULSEOPS_DB_PASSWORD in deployment/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP, so it only passes once the first-start initialisation has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d pulseops"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 512m
+
+  ml:
+    build: ../ml-service
+    image: pulseops/ml-service:local
+    restart: unless-stopped
+    environment:
+      PULSEOPS_ML_SECRET: ${PULSEOPS_ML_SECRET:?Set PULSEOPS_ML_SECRET in deployment/.env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8500/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 256m
+
+  backend:
+    build: ../backend
+    image: pulseops/backend:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ml:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      PULSEOPS_DB_URL: jdbc:postgresql://postgres:5432/pulseops
+      PULSEOPS_DB_USER: pulseops_app
+      PULSEOPS_DB_PASSWORD: ${PULSEOPS_DB_PASSWORD}
+      PULSEOPS_DB_POOL_SIZE: ${PULSEOPS_DB_POOL_SIZE:-10}
+      PULSEOPS_JWT_SECRET: ${PULSEOPS_JWT_SECRET:?Set PULSEOPS_JWT_SECRET in deployment/.env}
+      PULSEOPS_PUBLIC_URL: ${PULSEOPS_PUBLIC_URL:-http://localhost:8088}
+      PULSEOPS_CORS_ORIGINS: ${PULSEOPS_PUBLIC_URL:-http://localhost:8088}
+      PULSEOPS_INGEST_PUBLIC_URL: ${PULSEOPS_INGEST_PUBLIC_URL:-http://localhost:8088}
+      PULSEOPS_COOKIE_SECURE: ${PULSEOPS_COOKIE_SECURE:-true}
+      PULSEOPS_REQUIRE_EMAIL_VERIFICATION: ${PULSEOPS_REQUIRE_EMAIL_VERIFICATION:-true}
+      PULSEOPS_MAIL_FROM: ${PULSEOPS_MAIL_FROM:-no-reply@pulseops.local}
+      # The web container is the only client and overwrites X-Forwarded-For.
+      PULSEOPS_FORWARD_HEADERS: native
+      PULSEOPS_ML_URL: http://ml:8500
+      PULSEOPS_ML_SECRET: ${PULSEOPS_ML_SECRET}
+      PULSEOPS_ANOMALY_SENSITIVITY: ${PULSEOPS_ANOMALY_SENSITIVITY:-medium}
+      PULSEOPS_ALERTS_ENABLED: ${PULSEOPS_ALERTS_ENABLED:-true}
+      PULSEOPS_RETENTION_RAW_DAYS: ${PULSEOPS_RETENTION_RAW_DAYS:-7}
+      PULSEOPS_RETENTION_METRICS_DAYS: ${PULSEOPS_RETENTION_METRICS_DAYS:-30}
+      PULSEOPS_RETENTION_INTELLIGENCE_DAYS: ${PULSEOPS_RETENTION_INTELLIGENCE_DAYS:-365}
+    # SMTP settings live in their own optional file: an empty SPRING_MAIL_HOST would
+    # still switch Spring's mail support on, so they are only passed when really set.
+    env_file:
+      - path: ./smtp.env
+        required: false
+    mem_limit: 1g
+
+  web:
+    build: ../frontend
+    image: pulseops/web:local
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PULSEOPS_TRUSTED_PROXY: ${PULSEOPS_TRUSTED_PROXY:-127.0.0.1/32}
+    ports:
+      # Local-only by default. To serve other machines, put a TLS proxy in front
+      # (docs/DEPLOYMENT.md) rather than exposing plain HTTP.
+      - "${PULSEOPS_BIND_ADDRESS:-127.0.0.1}:${PULSEOPS_HTTP_PORT:-8088}:8080"
+    mem_limit: 64m
+
+volumes:
+  pgdata:

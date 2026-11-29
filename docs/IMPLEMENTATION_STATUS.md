@@ -27,7 +27,7 @@ Last updated: 2026-11-29 (Phases 14–19 and the full frontend written; PC test 
 | 16 | Analytics Dashboard | CODE COMPLETE — PC test run pending |
 | 17 | Security and Performance Hardening | CODE COMPLETE — PC test run pending |
 | 18 | SaaS and Self-Hosted Deployment | CODE COMPLETE — Docker build not yet run |
-| 19 | Documentation and Final Product Validation | IN PROGRESS — final PC validation pending |
+| 19 | Documentation and Final Product Validation | IN PROGRESS — documentation done; final PC validation pending |
 | FE | Frontend (all screens) | CODE COMPLETE — PC typecheck and click-through pending |
 
 ---
@@ -340,3 +340,34 @@ Last updated: 2026-11-29 (Phases 14–19 and the full frontend written; PC test 
 - **Applications:** key rotation with a 24-hour grace period; database tab trace IDs link to the trace (KNOWN_ISSUES #45 closed).
 
 **Tests executed (cloud):** strict TypeScript check against library stubs (TanStack Query, including infinite queries and mutations, typed precisely; MUI and router stubbed loosely, so the PC typecheck is the real check); 16 unit tests passing; every frontend API call (all endpoints in `api/endpoints.ts`) cross-checked against the backend controllers' routes — none missing; Prettier. **Not yet done:** PC `npm run typecheck`, `npm test`, and a click-through of every screen.
+
+## Phase 18 — SaaS and Self-Hosted Deployment — CODE COMPLETE, images not yet built (2026-11-29)
+
+**Completed (code), ADR-030:**
+- `backend/Dockerfile` (Maven build stage; Temurin 21 JRE Alpine; non-root; heap from container limit; health check), `frontend/Dockerfile` (Node 22 build with `npm ci`; unprivileged nginx), `frontend/nginx/default.conf.template` (UI, `/api` and `/otlp` proxy, trusted-proxy client address, caching), `frontend/nginx/security-headers.conf` (CSP and headers for the UI), `.dockerignore` files.
+- `deployment/docker-compose.yml` (postgres with volume and TCP health check, ml, backend, web; required secrets; memory limits ≈ 1.8 GB; only web published, on 127.0.0.1 by default), `deployment/postgres/init/01-pulseops.sh` (non-superuser, non-BYPASSRLS app role and database), `deployment/.env.example`, `deployment/smtp.env.example`.
+- `.gitattributes` (LF for shell scripts, nginx files and Dockerfiles, so Windows checkouts still build), `.gitignore` (`deployment/smtp.env`).
+- `.github/workflows/ci.yml` (migrations + RLS checks, backend tests with a PostgreSQL service, ML tests, frontend typecheck/tests/build, `npm audit`, Compose validation, image builds) and `.github/dependabot.yml`.
+- `docs/DEPLOYMENT.md` (SaaS vs self-hosted, install on Linux and Windows, environment variables, HTTPS with a proxy, connecting applications, health checks, backup and restore incl. PowerShell-safe commands, upgrade, security checklist).
+- Also: `ExpiredTokenCleanup` purges refresh and one-time tokens a day after expiry (KNOWN_ISSUES #3), with `ExpiredTokenCleanupTest`.
+- The PC's `package-lock.json` (with Prettier) committed so `npm ci` works in images and CI.
+
+**Tests executed (cloud):** `docker compose config` with a test `.env` (valid; missing secrets fail with clear messages); the PostgreSQL init script run against PostgreSQL 16 with a password containing a quote (role created without superuser/BYPASSRLS; database owned by it); YAML of the workflow, Dependabot and Compose files parsed; offline Java check (256 files, no errors). **Not run:** image builds and the stack itself (no Docker daemon or network in the build workspace) — KNOWN_ISSUES #54; the CI workflow (runs on first push) — #56.
+
+## Phase 19 — Documentation and Final Product Validation — documentation COMPLETE, validation pending (2026-11-29)
+
+**Completed:** `README.md` (what PulseOps does, honest status, quick start, stack, layout), `CONTRIBUTING.md` (workflow, tenant-isolation and schema rules, checks, style), `docs/ARCHITECTURE.md` rewritten to match the code (modules, data flow, no server push, ML service as built, deployment, CI), `docs/SECURITY.md` (web API limits, headers, outbound-request SSRF guard, retention, security test coverage map, known gaps), `docs/PRD.md` §10 (Definition of Done scorecard), `docs/DEVELOPMENT.md` (all new variables), `docs/KNOWN_ISSUES.md` (#3 resolved, #53–56 added, statuses refreshed), ADR-030.
+
+**Final validation checklist (to run on the PC):**
+
+| Step | Command / action | Expected |
+|---|---|---|
+| 1 | `git pull`, then `cd backend` and run all tests in IntelliJ with `PULSEOPS_TEST_DB_*` set | All pass, incl. RCA, alerts, analytics, retention, `ApiLimitsFilterTest`, `ExpiredTokenCleanupTest`, journey steps 10–13 |
+| 2 | `cd ml-service`, `python -m pytest` | 31 passed |
+| 3 | `cd frontend`, `npm install`, `npm run typecheck`, `npm test` | No type errors; all tests pass |
+| 4 | Backend + ML service + `npm run dev`, then click through every screen with the sample order service running and the `slow-db` fault on | Data on every Observe screen; anomaly → incident → root cause "Slow database queries"; alert rule fires and resolves |
+| 5 | Optional: `cd deployment`, create `.env`, `docker compose up -d --build` | All four services healthy; UI on http://localhost:8088 |
+| 6 | Optional: JMeter plan (`performance/jmeter/README.md`) | Results recorded in `docs/PERFORMANCE.md` with machine and commit |
+| 7 | Push to GitHub | CI workflow green |
+
+Phases 14–19 and frontend parts 2a/2b move to COMPLETED only when steps 1–4 pass; Definition of Done items 20 and 22 need steps 5 and 6.

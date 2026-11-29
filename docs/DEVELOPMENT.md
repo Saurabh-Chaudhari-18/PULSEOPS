@@ -91,7 +91,7 @@ Tests use random names, so they can be re-run against the same database. Reset w
 
 ## Environment variables
 
-No secrets are ever committed; no variable is undocumented. (`deployment/.env.example` arrives with Phase 18.)
+No secrets are ever committed; no variable is undocumented. For the Docker deployment, `deployment/.env.example` lists the variables the Compose stack uses (see [DEPLOYMENT.md](DEPLOYMENT.md)).
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -117,6 +117,13 @@ No secrets are ever committed; no variable is undocumented. (`deployment/.env.ex
 | `PULSEOPS_INGEST_MAX_BYTES` / `PULSEOPS_INGEST_MAX_BATCH` | `1048576` / `500` | Request body limit / events per batch |
 | `PULSEOPS_INGEST_QUEUE_CAPACITY` / `PULSEOPS_INGEST_WORKERS` | `200` / `2` | Buffered batches before 503 / processing threads |
 | `PULSEOPS_INGEST_RATE_PER_KEY` | `600` | Batches per minute per integration key |
+| `PULSEOPS_API_RATE_PER_USER` / `PULSEOPS_API_MAX_REQUEST_BYTES` | `600` / `1048576` | Web API requests per minute per user / largest web API request body |
+| `PULSEOPS_ANOMALY_DETECTION` / `_INTERVAL` / `_SENSITIVITY` | `true` / `60s` / `medium` | Detection job |
+| `PULSEOPS_ALERTS_ENABLED` / `PULSEOPS_ALERTS_INTERVAL` | `true` / `60s` | Alert evaluator |
+| `PULSEOPS_WEBHOOK_TIMEOUT` | `5s` | Webhook and Slack request timeout |
+| `PULSEOPS_ALLOW_HTTP_WEBHOOKS` / `PULSEOPS_ALLOW_PRIVATE_WEBHOOKS` | `false` / `false` | Allow plain-HTTP or internal-address webhook targets (testing only) |
+| `PULSEOPS_RETENTION_ENABLED` / `_INTERVAL` | `true` / `1h` | Retention job |
+| `PULSEOPS_RETENTION_RAW_DAYS` / `_METRICS_DAYS` / `_INTELLIGENCE_DAYS` | `7` / `30` / `365` | Default retention per group (organizations can override) |
 | `PULSEOPS_TEST_DB_URL` / `_USER` / `_PASSWORD` | *(unset)* | Enables the real-PostgreSQL tenant isolation integration test |
 
 ## Trying the auth flow locally (dev profile)

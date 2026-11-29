@@ -1,0 +1,95 @@
+# Continuous integration: every push and pull request builds and tests all three components.
+# Free on GitHub for public repositories (and within the free minutes for private ones).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: postgres
+      # A throwaway password for a throwaway CI database.
+      PULSEOPS_TEST_DB_URL: jdbc:postgresql://localhost:5432/pulseops_it
+      PULSEOPS_TEST_DB_USER: pulseops_app
+      PULSEOPS_TEST_DB_PASSWORD: ci_only_password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Create the non-superuser application role and test database
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE pulseops_app LOGIN PASSWORD 'ci_only_password'" \
+            -c "CREATE DATABASE pulseops_it OWNER pulseops_app"
+      - name: Migrations and row-level security invariants
+        run: bash scripts/verify_migrations.sh
+      - name: Unit, isolation and end-to-end tests
+        working-directory: backend
+        run: mvn -B -q test
+
+  ml-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ml-service/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Dependency advisories (high and critical fail the build)
+        run: npm audit --audit-level=high
+
+  deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        working-directory: deployment
+        run: |
+          cp .env.example .env
+          sed -i 's/^POSTGRES_SUPERUSER_PASSWORD=$/POSTGRES_SUPERUSER_PASSWORD=x/; s/^PULSEOPS_DB_PASSWORD=$/PULSEOPS_DB_PASSWORD=x/; s/^PULSEOPS_JWT_SECRET=$/PULSEOPS_JWT_SECRET=x/; s/^PULSEOPS_ML_SECRET=$/PULSEOPS_ML_SECRET=x/' .env
+          docker compose config --quiet
+      - name: Images build
+        working-directory: deployment
+        run: docker compose build

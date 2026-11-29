@@ -36,3 +36,6 @@ Thumbs.db
 # Downloaded OpenTelemetry agents (examples)
 examples/**/agent/
 *.tsbuildinfo
+
+# Optional SMTP settings for Docker Compose
+deployment/smtp.env
