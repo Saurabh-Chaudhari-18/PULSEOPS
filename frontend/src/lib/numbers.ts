@@ -54,3 +54,17 @@ export const healthView: Record<HealthStatus, { health: Health; label: string }>
   CRITICAL: { health: 'critical', label: 'Critical' },
   NO_DATA: { health: 'idle', label: 'No data' },
 };
+
+/** Durations in seconds: "45 s", "12 min", "3 h 20 min", "2 days". */
+export function fmtDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return '—';
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) {
+    const rest = minutes % 60;
+    return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  }
+  return `${Math.round(hours / 24)} days`;
+}

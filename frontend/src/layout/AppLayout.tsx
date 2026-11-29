@@ -47,13 +47,35 @@ function navGroups(orgId: string): NavGroup[] {
   return [
     {
       label: 'Observe',
-      items: [{ label: 'Overview', to: `${base}/overview`, permission: P.telemetryRead }],
+      items: [
+        { label: 'Overview', to: `${base}/overview`, permission: P.telemetryRead },
+        { label: 'Services', to: `${base}/services`, permission: P.telemetryRead },
+        { label: 'API monitoring', to: `${base}/api-monitoring`, permission: P.telemetryRead },
+        { label: 'Database monitoring', to: `${base}/database-monitoring`, permission: P.telemetryRead },
+        { label: 'Logs', to: `${base}/logs`, permission: P.telemetryRead },
+        { label: 'Traces', to: `${base}/traces`, permission: P.telemetryRead },
+      ],
+    },
+    {
+      label: 'Respond',
+      items: [
+        { label: 'Anomalies', to: `${base}/anomalies`, permission: P.incidentRead },
+        { label: 'Incidents', to: `${base}/incidents`, permission: P.incidentRead },
+        { label: 'Root cause analysis', to: `${base}/root-cause`, permission: P.incidentRead },
+        { label: 'Alerts', to: `${base}/alerts`, permission: P.incidentRead },
+      ],
+    },
+    {
+      label: 'Insights',
+      items: [{ label: 'Analytics', to: `${base}/analytics`, permission: P.analyticsRead }],
     },
     {
       label: 'Set up',
       items: [
-        { label: 'Projects and services', to: `${base}/projects`, permission: P.projectRead },
+        { label: 'Applications', to: `${base}/projects`, permission: P.projectRead },
+        { label: 'Integrations', to: `${base}/integrations`, permission: P.projectRead },
         { label: 'Team', to: `${base}/team` },
+        { label: 'Settings', to: `${base}/settings` },
       ],
     },
   ];

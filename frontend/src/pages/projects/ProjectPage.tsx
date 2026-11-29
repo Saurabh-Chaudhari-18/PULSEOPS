@@ -16,7 +16,7 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { credentialApi, projectApi, serviceApi } from '../../api/endpoints';
-import type { Credential } from '../../api/types';
+import type { Credential, IssuedCredential } from '../../api/types';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState, ErrorNotice, Loading } from '../../components/Feedback';
 import { PageHeader } from '../../components/PageHeader';
@@ -25,7 +25,7 @@ import { Signal } from '../../components/Signal';
 import { P, useOrg } from '../../layout/OrgContext';
 import { connectionView, environmentLabel, formatDate, isFresh, technologyLabel, timeAgo } from '../../lib/format';
 import { fonts } from '../../theme';
-import { IssueKeyDialog } from './KeyDialogs';
+import { IssueKeyDialog, IssuedKeyDialog } from './KeyDialogs';
 import { CreateServiceDialog } from './ProjectDialogs';
 
 export function ProjectPage() {
@@ -37,6 +37,8 @@ export function ProjectPage() {
   const [addingService, setAddingService] = useState(false);
   const [issuingKey, setIssuingKey] = useState(false);
   const [revoking, setRevoking] = useState<Credential | null>(null);
+  const [rotating, setRotating] = useState<Credential | null>(null);
+  const [rotated, setRotated] = useState<IssuedCredential | null>(null);
   const [confirm, setConfirm] = useState<'archive' | 'restore' | 'delete' | null>(null);
 
   const project = useQuery({
@@ -249,9 +251,14 @@ export function ProjectPage() {
                         <TableCell>{timeAgo(k.lastUsedAt)}</TableCell>
                         <TableCell align="right">
                           {k.status === 'ACTIVE' && (
-                            <Button size="small" color="error" onClick={() => setRevoking(k)}>
-                              Revoke
-                            </Button>
+                            <>
+                              <Button size="small" onClick={() => setRotating(k)}>
+                                Rotate
+                              </Button>
+                              <Button size="small" color="error" onClick={() => setRevoking(k)}>
+                                Revoke
+                              </Button>
+                            </>
                           )}
                         </TableCell>
                       </TableRow>
@@ -287,6 +294,20 @@ export function ProjectPage() {
         onClose={() => setIssuingKey(false)}
         onIssued={refresh}
       />
+      <ConfirmDialog
+        open={!!rotating}
+        title={`Rotate "${rotating?.name}"?`}
+        confirmLabel="Rotate key"
+        onClose={() => setRotating(null)}
+        onConfirm={async () => {
+          if (rotating) setRotated(await credentialApi.rotate(orgId, rotating.id, 24));
+          refresh();
+        }}
+      >
+        A new key is created now. The current key keeps working for 24 hours and then stops, so update your applications
+        before then.
+      </ConfirmDialog>
+      <IssuedKeyDialog issued={rotated} onClose={() => setRotated(null)} />
       <ConfirmDialog
         open={!!revoking}
         title={`Revoke "${revoking?.name}"?`}

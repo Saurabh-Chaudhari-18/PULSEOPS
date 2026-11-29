@@ -143,3 +143,27 @@ export function IssueKeyDialog({
     </Dialog>
   );
 }
+
+/** Shows a key issued by rotation. */
+export function IssuedKeyDialog({ issued, onClose }: { issued: IssuedCredential | null; onClose: () => void }) {
+  return (
+    <Dialog open={!!issued} maxWidth="sm" fullWidth>
+      {issued && (
+        <>
+          <DialogTitle>New key: {issued.credential.name}</DialogTitle>
+          <DialogContent>
+            <IssuedKeyNotice issued={issued} />
+            <Typography variant="body2" sx={{ mt: 1.5 }}>
+              The previous key keeps working for 24 hours. Deploy the new key before then.
+            </Typography>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button variant="contained" onClick={onClose}>
+              I have copied the key
+            </Button>
+          </DialogActions>
+        </>
+      )}
+    </Dialog>
+  );
+}

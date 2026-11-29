@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link as RouterLink, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   Alert,
@@ -83,8 +83,9 @@ function Statement({ op }: { op: DbOperation }) {
   );
 }
 
-export function ServiceDatabaseTab() {
-  const { serviceId = '' } = useParams();
+export function ServiceDatabaseTab({ serviceId: fixedId }: { serviceId?: string } = {}) {
+  const { serviceId: routeId = '' } = useParams();
+  const serviceId = fixedId ?? routeId;
   const { organization } = useOrg();
   const orgId = organization.id;
   const { preset, setPreset, range, refetchInterval } = useTimeRange();
@@ -376,7 +377,21 @@ export function ServiceDatabaseTab() {
                         )}
                       </TableCell>
                       <TableCell sx={{ fontFamily: fonts.mono, fontSize: 12 }}>
-                        {c.traceId ? c.traceId.slice(0, 12) + '…' : '—'}
+                        {c.traceId ? (
+                          <Box
+                            component={RouterLink}
+                            to={`/o/${orgId}/traces/${c.traceId}`}
+                            sx={{
+                              color: 'primary.main',
+                              textDecoration: 'none',
+                              '&:hover': { textDecoration: 'underline' },
+                            }}
+                          >
+                            {c.traceId.slice(0, 12)}…
+                          </Box>
+                        ) : (
+                          '—'
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

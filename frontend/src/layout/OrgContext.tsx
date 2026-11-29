@@ -25,4 +25,7 @@ export const P = {
   telemetryRead: 'telemetry.read',
   incidentRead: 'incident.read',
   incidentManage: 'incident.manage',
+  alertManage: 'alert.manage',
+  analyticsRead: 'analytics.read',
+  auditRead: 'audit.read',
 } as const;

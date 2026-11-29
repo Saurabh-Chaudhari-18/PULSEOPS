@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtBytes, fmtCount, fmtMs, fmtPct, fmtRate } from './numbers';
+import { fmtBytes, fmtCount, fmtDuration, fmtMs, fmtPct, fmtRate } from './numbers';
 
 describe('number formats', () => {
   it('never shows absent data as zero', () => {
@@ -31,5 +31,16 @@ describe('number formats', () => {
     expect(fmtCount(4_200_000)).toBe('4.2M');
     expect(fmtBytes(512)).toBe('512 B');
     expect(fmtBytes(268_435_456)).toBe('256 MB');
+  });
+});
+
+describe('durations', () => {
+  it('reads naturally at every scale', () => {
+    expect(fmtDuration(null)).toBe('—');
+    expect(fmtDuration(42)).toBe('42 s');
+    expect(fmtDuration(300)).toBe('5 min');
+    expect(fmtDuration(12_000)).toBe('3 h 20 min');
+    expect(fmtDuration(7200)).toBe('2 h');
+    expect(fmtDuration(3 * 86_400)).toBe('3 days');
   });
 });

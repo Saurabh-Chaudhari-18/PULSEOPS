@@ -43,8 +43,9 @@ const SORTS = [
 
 const num = { fontVariantNumeric: 'tabular-nums' } as const;
 
-export function ServicePerformanceTab() {
-  const { serviceId = '' } = useParams();
+export function ServicePerformanceTab({ serviceId: fixedId }: { serviceId?: string } = {}) {
+  const { serviceId: routeId = '' } = useParams();
+  const serviceId = fixedId ?? routeId;
   const { organization } = useOrg();
   const orgId = organization.id;
   const { preset, setPreset, range, refetchInterval } = useTimeRange();

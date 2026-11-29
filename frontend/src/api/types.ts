@@ -391,3 +391,471 @@ export interface ConnectionPool {
   pools: string[];
   points: PoolPoint[];
 }
+
+// ------------------------------------------------------------------ logs and traces
+
+export interface LogEntry {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  occurredAt: string;
+  level: string;
+  message: string;
+  logger: string | null;
+  traceId: string | null;
+  spanId: string | null;
+  attributes: Record<string, unknown> | null;
+}
+
+export interface LogPage {
+  window: Window;
+  logs: LogEntry[];
+  nextCursor: string | null;
+}
+
+export interface LogBucket {
+  time: string;
+  total: number;
+  byLevel: Record<string, number>;
+}
+
+export interface LogHistogram {
+  window: Window;
+  buckets: LogBucket[];
+}
+
+export interface TraceSummary {
+  traceId: string;
+  startTime: string;
+  durationMs: number;
+  spans: number;
+  errorSpans: number;
+  services: number;
+  rootName: string | null;
+  entryName: string | null;
+  rootServiceId: string | null;
+  rootServiceName: string | null;
+  complete: boolean;
+}
+
+export interface TracePage {
+  window: Window;
+  sort: string;
+  traces: TraceSummary[];
+  nextCursor: string | null;
+}
+
+export interface SpanView {
+  spanId: string;
+  parentSpanId: string | null;
+  serviceId: string;
+  serviceName: string;
+  name: string;
+  kind: string;
+  startTime: string;
+  offsetMs: number;
+  durationMs: number;
+  status: string;
+  statusMessage: string | null;
+  depth: number;
+  orphan: boolean;
+  attributes: Record<string, unknown> | null;
+}
+
+export interface TraceDetail {
+  traceId: string;
+  startTime: string;
+  durationMs: number;
+  spanCount: number;
+  errorSpans: number;
+  services: string[];
+  complete: boolean;
+  truncated: boolean;
+  spans: SpanView[];
+  logs: LogEntry[];
+}
+
+// ------------------------------------------------------------------------ anomalies
+
+export type Severity = 'critical' | 'high' | 'medium' | 'low';
+
+export interface Anomaly {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  projectId: string;
+  metric: string;
+  scope: string;
+  type: string;
+  severity: Severity;
+  observed: number;
+  expected: number | null;
+  score: number;
+  reason: string | null;
+  detectedAt: string;
+  lastSeenAt: string | null;
+  windowStart: string;
+  windowEnd: string;
+  occurrences: number;
+  status: 'open' | 'linked' | 'dismissed' | 'resolved';
+  resolvedAt: string | null;
+}
+
+export interface AnomalyPage {
+  window: Window;
+  anomalies: Anomaly[];
+  nextCursor: string | null;
+}
+
+export interface DetectionStatus {
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  servicesEvaluated: number;
+  seriesEvaluated: number;
+  seriesSkipped: number;
+  skipReasons: Record<string, number>;
+  anomaliesFound: number;
+  incidentsCreated: number;
+}
+
+// ------------------------------------------------------------------------ incidents
+
+export type IncidentStatus = 'open' | 'investigating' | 'acknowledged' | 'resolved' | 'closed';
+
+export interface IncidentSummary {
+  id: string;
+  projectId: string;
+  projectName: string;
+  serviceId: string | null;
+  serviceName: string | null;
+  title: string;
+  summary: string | null;
+  severity: Severity;
+  status: IncidentStatus;
+  source: 'automatic' | 'manual';
+  detectedAt: string;
+  acknowledgedAt: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  assignedTo: string | null;
+  assigneeName: string | null;
+  createdBy: string | null;
+  resolutionNotes: string | null;
+  updatedAt: string;
+  anomalyCount: number;
+}
+
+export interface IncidentPage {
+  from: string;
+  to: string;
+  incidents: IncidentSummary[];
+  nextCursor: string | null;
+}
+
+export interface LinkedAnomaly {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  metric: string;
+  scope: string;
+  type: string;
+  severity: Severity;
+  observed: number;
+  expected: number | null;
+  score: number;
+  reason: string | null;
+  detectedAt: string;
+  lastSeenAt: string | null;
+  windowStart: string;
+  windowEnd: string;
+  status: string;
+  occurrences: number;
+}
+
+export interface TimelineEvent {
+  id: string;
+  type: string;
+  actorId: string | null;
+  actorName: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  details: Record<string, unknown> | null;
+  at: string;
+}
+
+export interface IncidentComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Evidence {
+  from: string;
+  to: string;
+  logs: LogEntry[];
+  slowestTraces: TraceSummary[];
+  errorTraces: TraceSummary[];
+  slowestQueries: DbOperation[];
+}
+
+export interface IncidentDetail {
+  incident: IncidentSummary;
+  affectedServices: string[];
+  anomalies: LinkedAnomaly[];
+  timeline: TimelineEvent[];
+  comments: IncidentComment[];
+  evidence: Evidence;
+}
+
+export interface Hypothesis {
+  code: string;
+  title: string;
+  summary: string;
+  confidence: number;
+  confidenceLabel: 'likely' | 'possible' | 'weak';
+  serviceName: string | null;
+  observations: string[];
+  against: string[];
+  steps: string[];
+  traceIds: string[];
+  operation: string | null;
+  logMessage: string | null;
+  dependency: string | null;
+}
+
+export interface SimilarIncident {
+  incidentId: string | null;
+  title: string;
+  severity: string | null;
+  status: string | null;
+  resolvedAt: string | null;
+  similarity: number;
+  sharedTerms: string[];
+  resolutionNotes: string | null;
+}
+
+export interface Analysis {
+  incidentId: string;
+  analyzedAt: string | null;
+  period: { from: string; to: string } | null;
+  baseline: { from: string; to: string } | null;
+  hypotheses: Hypothesis[];
+  similarIncidents: SimilarIncident[];
+  note: string;
+}
+
+// --------------------------------------------------------------------------- alerts
+
+export type AlertMetric =
+  | 'error_rate'
+  | 'availability'
+  | 'p95_latency'
+  | 'p99_latency'
+  | 'avg_latency'
+  | 'request_rate'
+  | 'db_duration'
+  | 'service_unavailable'
+  | 'incident_opened';
+
+export interface ChannelRef {
+  id: string;
+  name: string;
+  type: string;
+}
+
+export interface AlertRule {
+  id: string;
+  name: string;
+  description: string | null;
+  metric: AlertMetric;
+  metricLabel: string;
+  unit: string;
+  operator: 'gt' | 'gte' | 'lt' | 'lte' | null;
+  threshold: number | null;
+  windowSeconds: number;
+  severity: Severity;
+  enabled: boolean;
+  minRequests: number;
+  notifyOnResolve: boolean;
+  projectId: string | null;
+  projectName: string | null;
+  serviceId: string | null;
+  serviceName: string | null;
+  firing: number;
+  channels: ChannelRef[];
+  lastEvaluatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AlertRuleInput {
+  name: string;
+  description?: string;
+  metric: AlertMetric;
+  operator?: string;
+  threshold?: number;
+  windowSeconds: number;
+  severity: Severity;
+  enabled: boolean;
+  minRequests: number;
+  notifyOnResolve: boolean;
+  projectId?: string;
+  serviceId?: string;
+  channelIds: string[];
+}
+
+export interface NotificationChannel {
+  id: string;
+  name: string;
+  type: 'email' | 'webhook' | 'slack';
+  target: string;
+  enabled: boolean;
+  lastDeliveryAt: string | null;
+  lastDeliveryStatus: 'sent' | 'failed' | null;
+  rules: number;
+  createdAt: string;
+}
+
+export interface Delivery {
+  id: string;
+  alertEventId: string | null;
+  channelId: string | null;
+  channelName: string | null;
+  channelType: string;
+  destination: string;
+  kind: 'firing' | 'resolved' | 'test';
+  status: 'pending' | 'sent' | 'failed';
+  attempts: number;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+}
+
+export interface AlertEvent {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  metric: string;
+  serviceId: string | null;
+  serviceName: string | null;
+  incidentId: string | null;
+  incidentTitle: string | null;
+  state: 'firing' | 'resolved';
+  severity: Severity;
+  observedValue: number | null;
+  threshold: number | null;
+  message: string;
+  startedAt: string;
+  lastValueAt: string | null;
+  resolvedAt: string | null;
+  notifications: Delivery[];
+}
+
+export interface AlertEventPage {
+  from: string;
+  to: string;
+  events: AlertEvent[];
+  nextCursor: string | null;
+}
+
+export interface EvaluatorStatus {
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  rulesEvaluated: number;
+  alertsOpened: number;
+  alertsResolved: number;
+  notificationsSent: number;
+}
+
+// ------------------------------------------------------------------------ analytics
+
+export interface ServiceEndpoint {
+  serviceId: string;
+  serviceName: string;
+  endpoint: EndpointView;
+}
+
+export interface EndpointRanking {
+  window: Window;
+  sort: string;
+  totalEndpoints: number;
+  endpoints: ServiceEndpoint[];
+}
+
+export interface Durations {
+  averageSeconds: number | null;
+  medianSeconds: number | null;
+  count: number;
+}
+
+export interface IncidentAnalytics {
+  from: string;
+  to: string;
+  stepSeconds: number;
+  opened: number;
+  automatic: number;
+  resolved: number;
+  activeNow: number;
+  bySeverity: { critical: number; high: number; medium: number; low: number };
+  timeToAcknowledge: Durations;
+  timeToResolve: Durations;
+  series: { time: string; opened: number; resolved: number }[];
+  services: { serviceId: string; serviceName: string; incidents: number }[];
+  anomalies: { metric: string; total: number; serious: number }[];
+  causes: { code: string; title: string; incidents: number }[];
+  alerts: {
+    ruleId: string;
+    ruleName: string;
+    severity: string;
+    fired: number;
+    averageDurationSeconds: number | null;
+  }[];
+}
+
+export interface Reliability {
+  from: string;
+  to: string;
+  services: {
+    serviceId: string;
+    serviceName: string;
+    projectName: string;
+    requests: number;
+    availability: number | null;
+    errorRate: number | null;
+    p95Ms: number | null;
+    incidents: number;
+    anomalies: number;
+  }[];
+}
+
+// ------------------------------------------------------------------------- settings
+
+export interface RetentionType {
+  dataType: string;
+  label: string;
+  retentionDays: number;
+  defaultDays: number;
+  custom: boolean;
+  rows: number | null;
+  rowsCapped: boolean;
+  oldest: string | null;
+}
+
+export interface AuditEntry {
+  id: string;
+  actorId: string | null;
+  actorEmail: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  ipAddress: string | null;
+  detailsJson: string | null;
+  createdAt: string;
+}

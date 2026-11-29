@@ -20,6 +20,18 @@ import { ServiceDatabaseTab } from './pages/services/ServiceDatabaseTab';
 import { ServicePerformanceTab } from './pages/services/ServicePerformanceTab';
 import { ServiceShell } from './pages/services/ServiceShell';
 import { TeamPage } from './pages/team/TeamPage';
+import { AlertsPage } from './pages/alerts/AlertsPage';
+import { AnalyticsPage } from './pages/analytics/AnalyticsPage';
+import { AnomaliesPage } from './pages/anomalies/AnomaliesPage';
+import { IncidentDetailPage } from './pages/incidents/IncidentDetailPage';
+import { IncidentsPage } from './pages/incidents/IncidentsPage';
+import { IntegrationsPage } from './pages/integrations/IntegrationsPage';
+import { LogsPage } from './pages/logs/LogsPage';
+import { ApiMonitoringPage, DatabaseMonitoringPage, ServicesPage } from './pages/monitoring/MonitoringPages';
+import { RootCausePage } from './pages/rca/RootCausePage';
+import { SettingsPage } from './pages/settings/SettingsPage';
+import { TraceDetailPage } from './pages/traces/TraceDetailPage';
+import { TracesPage } from './pages/traces/TracesPage';
 import { theme } from './theme';
 
 export function createQueryClient() {
@@ -66,6 +78,20 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="overview" replace /> },
           { path: 'overview', element: <OverviewPage /> },
+          { path: 'services', element: <ServicesPage /> },
+          { path: 'api-monitoring', element: <ApiMonitoringPage /> },
+          { path: 'database-monitoring', element: <DatabaseMonitoringPage /> },
+          { path: 'logs', element: <LogsPage /> },
+          { path: 'traces', element: <TracesPage /> },
+          { path: 'traces/:traceId', element: <TraceDetailPage /> },
+          { path: 'anomalies', element: <AnomaliesPage /> },
+          { path: 'incidents', element: <IncidentsPage /> },
+          { path: 'incidents/:incidentId', element: <IncidentDetailPage /> },
+          { path: 'root-cause', element: <RootCausePage /> },
+          { path: 'alerts', element: <AlertsPage /> },
+          { path: 'analytics', element: <AnalyticsPage /> },
+          { path: 'integrations', element: <IntegrationsPage /> },
+          { path: 'settings', element: <SettingsPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/:projectId', element: <ProjectPage /> },
           {

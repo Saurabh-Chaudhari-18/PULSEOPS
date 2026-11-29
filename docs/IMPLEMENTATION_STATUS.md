@@ -2,7 +2,7 @@
 
 Statuses: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `COMPLETED`
 
-Last updated: 2026-11-21 (Phases 3–6 completed)
+Last updated: 2026-11-29 (Phases 14–19 and the full frontend written; PC test runs pending where noted)
 
 ## Phase Overview
 
@@ -21,13 +21,14 @@ Last updated: 2026-11-21 (Phases 3–6 completed)
 | 10 | Database Monitoring | COMPLETED |
 | 11 | Logs and Distributed Traces | COMPLETED |
 | 12 | Python ML Service and Anomaly Detection | COMPLETED |
-| 13 | Incident Correlation | NOT STARTED |
-| 14 | Root Cause Analysis and Recommendations | NOT STARTED |
-| 15 | Alerts and Notifications | NOT STARTED |
-| 16 | Analytics Dashboard | NOT STARTED |
-| 17 | Security and Performance Hardening | NOT STARTED |
-| 18 | SaaS and Self-Hosted Deployment | NOT STARTED |
-| 19 | Documentation and Final Product Validation | NOT STARTED |
+| 13 | Incident Correlation | COMPLETED |
+| 14 | Root Cause Analysis and Recommendations | CODE COMPLETE — PC test run pending |
+| 15 | Alerts and Notifications | CODE COMPLETE — PC test run pending |
+| 16 | Analytics Dashboard | CODE COMPLETE — PC test run pending |
+| 17 | Security and Performance Hardening | CODE COMPLETE — PC test run pending |
+| 18 | SaaS and Self-Hosted Deployment | CODE COMPLETE — Docker build not yet run |
+| 19 | Documentation and Final Product Validation | IN PROGRESS — final PC validation pending |
+| FE | Frontend (all screens) | CODE COMPLETE — PC typecheck and click-through pending |
 
 ---
 
@@ -322,3 +323,20 @@ Last updated: 2026-11-21 (Phases 3–6 completed)
 **Tests executed (cloud):** `RetentionPolicyTest` (3 tests) on the JDK-only harness; every retention delete and usage query executed on PostgreSQL 16 under RLS (batched delete stops when done; organization discovery only with `app.discovery`); migrations V1–V15 PASS. **To run on the PC:** `ApiLimitsFilterTest` (413, ingestion excluded, per-user 429 with separate users, streamed overflow) and journey step 13 (retention list with usage, custom value, validation, reset, cleanup run keeping recent data, cross-tenant 404). **Not run:** the JMeter plan (needs JMeter on the PC).
 
 **Security test coverage (spec Part 15):** cross-tenant isolation (RLS backstop + 404 for non-members on every module, journey and isolation tests), unauthorized access (401/403/404 tests), invalid/expired/revoked keys (ingestion tests), injection (parameterised SQL only; constants for table names; LIKE escaping), payload limits (ingestion and web API), rate limits (auth, ingestion, web API), sensitive data (redaction at ingestion, masked webhook URLs, keys hashed and shown once, no secrets in logs).
+
+## Frontend part 2b — Every remaining screen — CODE COMPLETE, awaiting PC run (2026-11-29)
+
+**Completed (code):** navigation in four groups (Observe: overview, services, API monitoring, database monitoring, logs, traces; Respond: anomalies, incidents, root cause analysis, alerts; Insights: analytics; Set up: applications, integrations, team, settings), each item shown only with the permission its API needs.
+- **Logs:** level histogram with table view, service/level/text/trace filters kept in the URL, cursor paging ("Load more"), expandable lines with attributes and a link to the trace.
+- **Traces:** search by service, minimum duration, errors only; trace detail with a span waterfall (service, operation, offset and duration bars, errors marked with words) and the trace's log lines.
+- **Anomalies:** filters by service, severity, state; detection status (last run, ML service reachable or not); dismiss with permission.
+- **Incidents:** list with status/severity filters and paging, create dialog; detail page with status moves (acknowledge, investigate, resolve with resolution notes), linked anomalies, evidence tabs, root-cause panel, comments, timeline and details.
+- **Root cause analysis:** open incidents with their leading hypothesis and confidence, re-run analysis.
+- **Alerts:** history, rules (create/edit/enable, threshold with units, channels) and channels (email, webhook, Slack; test send; masked targets), evaluator status.
+- **Analytics:** organization traffic series, endpoint ranking, MTTA/MTTR, incidents by severity, reliability per service.
+- **Services, API monitoring, database monitoring:** organization-wide pages reusing the service tabs with a service picker.
+- **Integrations:** every service's integration type and connection state with a link to its guide.
+- **Settings:** organization name/description, data retention per type with usage and reset to default, audit log with action filter and paging.
+- **Applications:** key rotation with a 24-hour grace period; database tab trace IDs link to the trace (KNOWN_ISSUES #45 closed).
+
+**Tests executed (cloud):** strict TypeScript check against library stubs (TanStack Query, including infinite queries and mutations, typed precisely; MUI and router stubbed loosely, so the PC typecheck is the real check); 16 unit tests passing; every frontend API call (all endpoints in `api/endpoints.ts`) cross-checked against the backend controllers' routes — none missing; Prettier. **Not yet done:** PC `npm run typecheck`, `npm test`, and a click-through of every screen.

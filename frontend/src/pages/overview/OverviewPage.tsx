@@ -31,7 +31,7 @@ import { useTimeRange } from '../../lib/timeRange';
 
 const HEALTH_ORDER: HealthStatus[] = ['CRITICAL', 'WARNING', 'HEALTHY', 'NO_DATA'];
 
-function ServiceRows({ orgId, services, range }: { orgId: string; services: ServiceOverview[]; range: string }) {
+export function ServiceRows({ orgId, services, range }: { orgId: string; services: ServiceOverview[]; range: string }) {
   const suffix = range === '1h' ? '' : `?range=${range}`;
   return (
     <TableContainer>

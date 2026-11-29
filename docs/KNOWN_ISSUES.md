@@ -46,7 +46,7 @@
 | 42 | Frontend dependencies | `npm audit` (2026-11-24) reported 2 critical and 1 moderate advisories, all in the test runner (Vitest 3.2 via `tinypool` and `@vitest/mocker`); they affect only running tests on a developer machine and are not part of the built app. | FIXED (2026-11-24) — Vitest 4.1.12; `npm audit` reports 0 vulnerabilities on the PC |
 | 43 | Frontend | The services list showed green "Connected" for a service whose last data was an hour old, while its own page correctly said "no recent data". | FIXED (2026-11-24) — lists apply the same 15-minute freshness rule |
 | 44 | Frontend | The organization overview had no trend chart for lack of an organization-wide series. | FIXED (2026-11-29) — `GET /analytics/traffic` (Phase 16), shown on the Analytics screen |
-| 45 | Frontend | Trace IDs in the database tab are shown but not yet linked; the trace explorer arrives in frontend part 2b. | OPEN (part 2b) |
+| 45 | Frontend | Trace IDs in the database tab were shown but not linked. | FIXED (part 2b: they open the trace explorer) |
 | 46 | Root-cause analysis | Hypotheses are per service: a cause in a service that sends no telemetry (e.g. an external database or API) appears only indirectly, as a slow or failing dependency or database. | ACCEPTED |
 | 47 | Root-cause analysis | Confidence values are heuristic weights chosen by hand and checked against the slow-database live test and unit scenarios, not calibrated on labelled incidents. | ACCEPTED — revisit with real incident history |
 | 48 | Alerts | Webhook and Slack URLs are stored unencrypted in PostgreSQL (the API never returns them in full). Protect database backups and use disk encryption. | ACCEPTED — application-level encryption planned |
