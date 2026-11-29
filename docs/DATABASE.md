@@ -72,6 +72,11 @@ Highlights:
 - `alert_rules` gains `description`, `min_requests`, `notify_on_resolve`, `last_evaluated_at`, the `incident_opened` metric and a SELECT-only discovery policy for the evaluator.
 - `alert_notifications` gains `alert_event_id`, `channel_id`, `kind` (firing/resolved/test), `attempts`, channel `slack`; `rule_id` becomes optional (test sends).
 
+## V15 — retention support
+
+- `organizations` gains a SELECT-only discovery policy (active only while `app.discovery = 'on'`) so the cleanup job can list organizations; all deletes then run under each organization's tenant context.
+- Index `telemetry_events (organization_id, occurred_at)` for expiry; `data_retention_policies.data_type` also accepts `alert_history`.
+
 ## Verification
 
 `scripts/verify_migrations.sh` recreates a scratch DB, applies all migrations **as the non-superuser app role**, and asserts: seed catalog, cross-tenant write rejected, cross-tenant read empty, no-context fail-closed, user-scoped membership visibility, no joining foreign organizations via user context, removed members losing visibility. Run it after every schema change. Includes V10 checks (credential row visible only with its hash, setting cleared at commit, no writes via hash context, histogram addition) and V11 checks (per-tenant span uniqueness and retry idempotence, metric upsert arithmetic, `metric_points` isolation). Migrations are applied in numeric version order like Flyway. Includes V12 checks (discovery visibility, read-only and transaction-scoped; anomaly merge) and V13 checks (one active automatic incident per dedup key, new event types accepted and unknown ones rejected, incident isolation). Last run: 2026-11-24, PostgreSQL 16, V1–V13 — PASS.

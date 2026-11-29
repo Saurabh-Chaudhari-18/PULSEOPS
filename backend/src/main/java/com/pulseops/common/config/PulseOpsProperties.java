@@ -24,7 +24,9 @@ public record PulseOpsProperties(
     public record Security(
             @DefaultValue Jwt jwt,
             @DefaultValue Cookie cookie,
-            @DefaultValue("http://localhost:5173") List<String> corsAllowedOrigins) {
+            @DefaultValue("http://localhost:5173") List<String> corsAllowedOrigins,
+            @DefaultValue("600") int apiRequestsPerMinute,
+            @DefaultValue("1048576") int maxRequestBytes) {
     }
 
     public record Jwt(

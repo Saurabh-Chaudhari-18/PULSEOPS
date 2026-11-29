@@ -293,6 +293,23 @@ Under `/api/v1/organizations/{orgId}/analytics`, same `from`/`to`/`step` rules a
 | `GET /incidents?from&to&step` | Incidents detected in the period: opened, automatic, resolved, active now, by severity; time to acknowledge and to resolve (average and median seconds, with counts); opened/resolved per step; services most involved; anomalies by metric (serious = high/critical); most common leading root-cause hypotheses; alert rules that fired most, with average firing duration |
 | `GET /reliability?from&to&projectId` | Per service: requests, availability (share not answered 5xx; null without traffic), error rate, p95, incidents and anomalies in the period — least available first |
 
+## Retention (JWT) — Phase 17
+
+Under `/api/v1/organizations/{orgId}/retention`. Reading needs `telemetry.read`; changing needs `org.manage`.
+
+| Endpoint | Returns |
+|---|---|
+| `GET ?usage=true\|false` | Per data type: `dataType`, `label`, effective `retentionDays`, `defaultDays`, `custom`; with `usage=true` also stored `rows` (capped at 1,000,000, `rowsCapped`) and the `oldest` record. Types: `application_logs`, `distributed_traces`, `database_operations`, `telemetry_events` (default `PULSEOPS_RETENTION_RAW_DAYS`, 7), `api_metrics`, `metric_points` (`…_METRICS_DAYS`, 30), `anomalies` (ended and not linked to an incident), `alert_history` (resolved alerts and their deliveries) (`…_INTELLIGENCE_DAYS`, 365) |
+| `PUT /{dataType}` `{retentionDays: 1–3650}` | Sets the organization's period (audited `retention.updated`) |
+| `DELETE /{dataType}` | Back to the default (audited `retention.reset`) |
+| `GET /status` | Cleanup job: last run/success, error, organizations processed, rows deleted per type in the last run |
+
+The cleanup job runs hourly (`PULSEOPS_RETENTION_INTERVAL`), per organization under its tenant context, deleting at most 5,000 rows per statement. Incidents, their timelines and comments, and anomalies linked to incidents are never deleted by retention.
+
+## Web API limits — Phase 17
+
+All `/api/**` calls except ingestion: request bodies over `PULSEOPS_API_MAX_REQUEST_BYTES` (1 MiB) → 413 `PAYLOAD_TOO_LARGE` (declared size) or 400 (streamed); more than `PULSEOPS_API_RATE_PER_USER` (600) requests per minute per signed-in user → 429 `RATE_LIMITED` with `Retry-After: 60`. Responses carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a `Permissions-Policy` disabling camera, microphone and geolocation.
+
 ## ML service (internal)
 
 `POST {PULSEOPS_ML_URL}/v1/detect` with header `X-PulseOps-ML-Secret` — see `ml-service/README.md`. Not exposed to customers.

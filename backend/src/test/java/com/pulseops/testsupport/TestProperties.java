@@ -19,7 +19,7 @@ public final class TestProperties {
                 new PulseOpsProperties.Security(
                         new PulseOpsProperties.Jwt(TEST_JWT_SECRET, Duration.ofMinutes(15), Duration.ofDays(14)),
                         new PulseOpsProperties.Cookie(true),
-                        List.of("https://app.pulseops.test")),
+                        List.of("https://app.pulseops.test"), 600, 1_048_576),
                 new PulseOpsProperties.Auth(required, Duration.ofHours(24), Duration.ofMinutes(30)),
                 new PulseOpsProperties.Mail(true, "no-reply@pulseops.test"),
                 new PulseOpsProperties.Ml("http://localhost:8500", null, false, Duration.ofSeconds(60), 180, 5,

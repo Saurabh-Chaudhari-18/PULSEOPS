@@ -40,6 +40,10 @@ pulseops:
     cookie:
       # Refresh-token cookie Secure flag. Keep true everywhere except plain-HTTP non-localhost dev.
       secure: ${PULSEOPS_COOKIE_SECURE:true}
+    # Per signed-in user, across all web API calls (ingestion has its own per-key limit).
+    api-requests-per-minute: ${PULSEOPS_API_RATE_PER_USER:600}
+    # Largest JSON request body accepted by the web API.
+    max-request-bytes: ${PULSEOPS_API_MAX_REQUEST_BYTES:1048576}
     cors-allowed-origins: ${PULSEOPS_CORS_ORIGINS:http://localhost:5173}
   auth:
     require-email-verification: ${PULSEOPS_REQUIRE_EMAIL_VERIFICATION:true}

@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pulseops.common.tenancy.TenantContext;
 import com.pulseops.alert.service.AlertEvaluator;
 import com.pulseops.anomaly.service.AnomalyDetectionJob;
+import com.pulseops.retention.service.RetentionService;
 import com.pulseops.incident.service.IncidentCorrelator;
 import com.pulseops.testsupport.OtlpTestData;
 import com.pulseops.testsupport.StubMl;
@@ -76,6 +77,9 @@ class FullJourneyIntegrationTest {
 
     @Autowired
     AlertEvaluator alertEvaluator;
+
+    @Autowired
+    RetentionService retentionService;
 
     /** Stand-in for the Python ML service: flags every service-level latency series. */
     static final StubMl STUB_ML = StubMl.start();
@@ -555,6 +559,21 @@ class FullJourneyIntegrationTest {
         JsonNode reliability = body(call(carol, get(orgApi + "/analytics/reliability"), null, 200));
         assertThat(reliability.get("services").toString()).contains("checkout");
 
+        // 13. Retention (Phase 17): periods per data type with usage, custom value, reset, cleanup run.
+        JsonNode retention = body(call(carol, get(orgApi + "/retention?usage=true"), null, 200));
+        assertThat(retention.size()).isEqualTo(8);
+        assertThat(retention.toString()).contains("\"dataType\":\"application_logs\"");
+        JsonNode changed = body(call(carol, put(orgApi + "/retention/application_logs"), "{\"retentionDays\":14}", 200));
+        assertThat(changed.toString()).contains("\"retentionDays\":14,\"defaultDays\":7,\"custom\":true");
+        call(carol, put(orgApi + "/retention/application_logs"), "{\"retentionDays\":0}", 400);
+        call(carol, put(orgApi + "/retention/users"), "{\"retentionDays\":10}", 400);
+        call(carol, delete(orgApi + "/retention/application_logs"), null, 200);
+        RetentionService.Status cleanup = retentionService.runOnce(Instant.now());
+        assertThat(cleanup.lastError()).isNull();
+        assertThat(cleanup.organizations()).isGreaterThanOrEqualTo(1);
+        assertThat(body(call(carol, get(orgApi + "/logs"), null, 200)).get("logs").size())
+                .as("recent telemetry survives cleanup").isGreaterThan(0);
+
         call(carol, get(monitoring + "/summary?from=not-a-time"), null, 400);
         Session mallory = registerAndLogin("mallory-" + suffix + "@it.test");
         call(mallory, get(monitoring + "/summary"), null, 404);
@@ -566,6 +585,7 @@ class FullJourneyIntegrationTest {
         call(mallory, get("/api/v1/organizations/" + orgId + "/alerts/rules"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/alerts/events"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/analytics/incidents"), null, 404);
+        call(mallory, get("/api/v1/organizations/" + orgId + "/retention"), null, 404);
     }
 
     @Test

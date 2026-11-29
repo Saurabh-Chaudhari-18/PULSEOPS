@@ -52,3 +52,5 @@
 | 48 | Alerts | Webhook and Slack URLs are stored unencrypted in PostgreSQL (the API never returns them in full). Protect database backups and use disk encryption. | ACCEPTED — application-level encryption planned |
 | 49 | Alerts | The SSRF check resolves the host before the request and the HTTP client resolves it again: a DNS answer that changes in between (DNS rebinding) is not caught. Redirects are not followed. | ACCEPTED — pin the resolved address in a later version |
 | 50 | Alerts | Rules are evaluated once a minute on minute buckets, so an alert fires up to about two minutes after the condition starts. Webhooks are not signed. | ACCEPTED |
+| 51 | Retention | Rate limits are per application instance (in memory). With several backend instances behind a load balancer each enforces its own limit. | ACCEPTED — shared limiter (e.g. PostgreSQL or Redis) when scaling out |
+| 52 | Performance | No load-test results are recorded yet; the JMeter plan is ready (`performance/jmeter`). | OPEN — run on target hardware |
