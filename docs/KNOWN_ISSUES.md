@@ -49,3 +49,6 @@
 | 45 | Frontend | Trace IDs in the database tab are shown but not yet linked; the trace explorer arrives in frontend part 2b. | OPEN (part 2b) |
 | 46 | Root-cause analysis | Hypotheses are per service: a cause in a service that sends no telemetry (e.g. an external database or API) appears only indirectly, as a slow or failing dependency or database. | ACCEPTED |
 | 47 | Root-cause analysis | Confidence values are heuristic weights chosen by hand and checked against the slow-database live test and unit scenarios, not calibrated on labelled incidents. | ACCEPTED — revisit with real incident history |
+| 48 | Alerts | Webhook and Slack URLs are stored unencrypted in PostgreSQL (the API never returns them in full). Protect database backups and use disk encryption. | ACCEPTED — application-level encryption planned |
+| 49 | Alerts | The SSRF check resolves the host before the request and the HTTP client resolves it again: a DNS answer that changes in between (DNS rebinding) is not caught. Redirects are not followed. | ACCEPTED — pin the resolved address in a later version |
+| 50 | Alerts | Rules are evaluated once a minute on minute buckets, so an alert fires up to about two minutes after the condition starts. Webhooks are not signed. | ACCEPTED |

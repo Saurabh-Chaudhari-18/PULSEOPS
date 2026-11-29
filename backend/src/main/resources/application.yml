@@ -60,6 +60,18 @@ pulseops:
     queue-capacity: ${PULSEOPS_INGEST_QUEUE_CAPACITY:200}
     worker-threads: ${PULSEOPS_INGEST_WORKERS:2}
     batches-per-minute-per-key: ${PULSEOPS_INGEST_RATE_PER_KEY:600}
+  alerts:
+    evaluation-enabled: ${PULSEOPS_ALERTS_ENABLED:true}
+    evaluation-interval: ${PULSEOPS_ALERTS_INTERVAL:60s}
+    webhook-timeout: ${PULSEOPS_WEBHOOK_TIMEOUT:5s}
+    allow-http-webhooks: ${PULSEOPS_ALLOW_HTTP_WEBHOOKS:false}
+    allow-private-webhook-targets: ${PULSEOPS_ALLOW_PRIVATE_WEBHOOKS:false}
+  retention:
+    enabled: ${PULSEOPS_RETENTION_ENABLED:true}
+    interval: ${PULSEOPS_RETENTION_INTERVAL:1h}
+    raw-days: ${PULSEOPS_RETENTION_RAW_DAYS:7}
+    metrics-days: ${PULSEOPS_RETENTION_METRICS_DAYS:30}
+    intelligence-days: ${PULSEOPS_RETENTION_INTELLIGENCE_DAYS:365}
 
 server:
   port: ${PULSEOPS_PORT:8080}

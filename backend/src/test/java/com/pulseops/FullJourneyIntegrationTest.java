@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,6 +23,7 @@ import jakarta.servlet.http.Cookie;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pulseops.common.tenancy.TenantContext;
+import com.pulseops.alert.service.AlertEvaluator;
 import com.pulseops.anomaly.service.AnomalyDetectionJob;
 import com.pulseops.incident.service.IncidentCorrelator;
 import com.pulseops.testsupport.OtlpTestData;
@@ -72,6 +74,9 @@ class FullJourneyIntegrationTest {
     @Autowired
     IncidentCorrelator correlator;
 
+    @Autowired
+    AlertEvaluator alertEvaluator;
+
     /** Stand-in for the Python ML service: flags every service-level latency series. */
     static final StubMl STUB_ML = StubMl.start();
 
@@ -80,6 +85,8 @@ class FullJourneyIntegrationTest {
         registry.add("pulseops.ml.base-url", STUB_ML::baseUrl);
         registry.add("pulseops.ml.shared-secret", () -> StubMl.SECRET);
         registry.add("pulseops.ml.detection-enabled", () -> "false");
+        registry.add("pulseops.alerts.evaluation-enabled", () -> "false");
+        registry.add("pulseops.retention.enabled", () -> "false");
         registry.add("spring.datasource.url", () -> System.getenv("PULSEOPS_TEST_DB_URL"));
         registry.add("spring.datasource.username",
                 () -> System.getenv().getOrDefault("PULSEOPS_TEST_DB_USER", "pulseops_app"));
@@ -493,6 +500,48 @@ class FullJourneyIntegrationTest {
                 .get("closedAt").isNull()).isFalse();
         call(carol, patch(manualPath), "{\"status\":\"open\"}", 409);
 
+        // 11. Alerts (Phase 15): channel validation and masking, test delivery with a recorded
+        //     failure, a rule that fires, is delivered (and fails to an unreachable host), then resolves.
+        JsonNode channel = body(call(carol, post(orgApi + "/alerts/channels"), "{\"name\":\"Ops hook\",\"type\":\"webhook\","
+                + "\"target\":\"https://pulseops-journey.invalid/hook/secret-token\"}", 201));
+        String channelId = channel.get("id").asText();
+        assertThat(channel.get("target").asText()).isEqualTo("https://pulseops-journey.invalid/…");
+        call(carol, post(orgApi + "/alerts/channels"), "{\"name\":\"Plain\",\"type\":\"webhook\",\"target\":\"http://hooks.example.com/x\"}", 400);
+        call(carol, post(orgApi + "/alerts/channels"), "{\"name\":\"ops hook\",\"type\":\"email\",\"target\":\"ops@example.com\"}", 409);
+        JsonNode tested = body(call(carol, post(orgApi + "/alerts/channels/" + channelId + "/test"), null, 200));
+        assertThat(tested.get("status").asText()).isEqualTo("failed");
+        assertThat(tested.get("error").asText()).contains("Host not found");
+        call(carol, post(orgApi + "/alerts/rules"), "{\"name\":\"Too many\",\"metric\":\"error_rate\",\"operator\":\"gt\","
+                + "\"threshold\":150,\"severity\":\"high\"}", 400);
+        String ruleBody = "{\"name\":\"Any traffic\",\"metric\":\"request_rate\",\"operator\":\"%s\",\"threshold\":%s,"
+                + "\"windowSeconds\":300,\"severity\":\"medium\",\"minRequests\":0,\"serviceId\":\"" + serviceId
+                + "\",\"channelIds\":[\"" + channelId + "\"]}";
+        JsonNode rule = body(call(carol, post(orgApi + "/alerts/rules"), String.format(ruleBody, "gte", "0"), 201));
+        String rulePath = orgApi + "/alerts/rules/" + rule.get("id").asText();
+        assertThat(rule.get("projectId").asText()).isEqualTo(projectId);
+        assertThat(rule.get("channels").get(0).get("name").asText()).isEqualTo("Ops hook");
+        AlertEvaluator.Status evaluation = alertEvaluator.runOnce(Instant.now().plusSeconds(120));
+        assertThat(evaluation.lastError()).isNull();
+        assertThat(evaluation.alertsOpened()).isGreaterThanOrEqualTo(1);
+        JsonNode firing = body(call(carol, get(orgApi + "/alerts/events?state=firing"), null, 200)).get("events");
+        assertThat(firing).hasSize(1);
+        assertThat(firing.get(0).get("serviceName").asText()).isEqualTo("checkout");
+        assertThat(firing.get(0).get("notifications").get(0).get("status").asText()).isEqualTo("failed");
+        assertThat(firing.get(0).get("notifications").get(0).get("attempts").asInt()).isEqualTo(1);
+        assertThat(body(call(carol, get(rulePath), null, 200)).get("firing").asInt()).isEqualTo(1);
+        alertEvaluator.runOnce(Instant.now().plusSeconds(120));
+        assertThat(body(call(carol, get(orgApi + "/alerts/events?state=firing"), null, 200)).get("events"))
+                .as("a firing alert is not opened twice").hasSize(1);
+        call(carol, put(rulePath), String.format(ruleBody, "gt", "1000000"), 200);
+        alertEvaluator.runOnce(Instant.now().plusSeconds(120));
+        assertThat(body(call(carol, get(orgApi + "/alerts/events?state=firing"), null, 200)).get("events")).isEmpty();
+        JsonNode resolvedAlerts = body(call(carol, get(orgApi + "/alerts/events?state=resolved"), null, 200)).get("events");
+        assertThat(resolvedAlerts).hasSize(1);
+        assertThat(resolvedAlerts.get(0).get("resolvedAt").isNull()).isFalse();
+        assertThat(body(call(carol, get(orgApi + "/alerts/notifications"), null, 200)).size()).isGreaterThanOrEqualTo(3);
+        call(carol, delete(rulePath), null, 204);
+        call(carol, delete(orgApi + "/alerts/channels/" + channelId), null, 204);
+
         call(carol, get(monitoring + "/summary?from=not-a-time"), null, 400);
         Session mallory = registerAndLogin("mallory-" + suffix + "@it.test");
         call(mallory, get(monitoring + "/summary"), null, 404);
@@ -501,6 +550,8 @@ class FullJourneyIntegrationTest {
         call(mallory, get("/api/v1/organizations/" + orgId + "/incidents"), null, 404);
         call(mallory, get(incidentPath), null, 404);
         call(mallory, get(incidentPath + "/analysis"), null, 404);
+        call(mallory, get("/api/v1/organizations/" + orgId + "/alerts/rules"), null, 404);
+        call(mallory, get("/api/v1/organizations/" + orgId + "/alerts/events"), null, 404);
     }
 
     @Test

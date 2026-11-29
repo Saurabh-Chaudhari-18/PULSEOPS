@@ -17,7 +17,9 @@ public record PulseOpsProperties(
         @DefaultValue Auth auth,
         @DefaultValue Mail mail,
         @DefaultValue Ml ml,
-        @DefaultValue Ingest ingest) {
+        @DefaultValue Ingest ingest,
+        @DefaultValue Alerts alerts,
+        @DefaultValue Retention retention) {
 
     public record Security(
             @DefaultValue Jwt jwt,
@@ -85,5 +87,45 @@ public record PulseOpsProperties(
             @DefaultValue("200") int queueCapacity,
             @DefaultValue("2") int workerThreads,
             @DefaultValue("600") int batchesPerMinutePerKey) {
+    }
+
+    /**
+     * Alert evaluation and delivery (ADR-028).
+     *
+     * @param evaluationEnabled           run the background evaluator
+     * @param evaluationInterval          time between evaluations
+     * @param webhookTimeout              connect + response timeout per delivery
+     * @param maxAttempts                 deliveries are retried until this many attempts
+     * @param allowHttpWebhooks           accept plain-http webhook URLs (self-hosted, trusted networks)
+     * @param allowPrivateWebhookTargets  allow webhooks to loopback/private addresses (self-hosted only;
+     *                                    in SaaS this would let tenants probe the internal network)
+     */
+    public record Alerts(
+            @DefaultValue("true") boolean evaluationEnabled,
+            @DefaultValue("60s") Duration evaluationInterval,
+            @DefaultValue("5s") Duration webhookTimeout,
+            @DefaultValue("3") int maxAttempts,
+            @DefaultValue("false") boolean allowHttpWebhooks,
+            @DefaultValue("false") boolean allowPrivateWebhookTargets) {
+    }
+
+    /**
+     * Telemetry retention (Phase 17). Organizations can shorten or extend each period through
+     * data_retention_policies; these are the defaults.
+     *
+     * @param enabled           run the cleanup job
+     * @param interval          time between cleanup runs
+     * @param rawDays           logs, spans and individual database calls
+     * @param metricsDays       per-minute API metrics and metric points
+     * @param intelligenceDays  ended anomalies, alert history and notification records
+     * @param batchSize         rows deleted per statement, to keep transactions short
+     */
+    public record Retention(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("1h") Duration interval,
+            @DefaultValue("7") int rawDays,
+            @DefaultValue("30") int metricsDays,
+            @DefaultValue("365") int intelligenceDays,
+            @DefaultValue("5000") int batchSize) {
     }
 }

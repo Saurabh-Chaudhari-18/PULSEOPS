@@ -315,6 +315,47 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 
+-- V14: alert rules, channels and history; one firing alert per rule x service x incident (NULLs equal).
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000a';
+INSERT INTO alert_rules (id, organization_id, name, metric, operator, threshold, severity)
+ VALUES ('a1000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','Slow','p95_latency','gt',1000,'high');
+INSERT INTO notification_channels (organization_id, name, type, target)
+ VALUES ('20000000-0000-0000-0000-00000000000a','Ops','email','ops@example.com');
+INSERT INTO alert_events (organization_id, rule_id, state, severity, message, started_at)
+ VALUES ('20000000-0000-0000-0000-00000000000a','a1000000-0000-0000-0000-000000000001','firing','high','m',now());
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO alert_events (organization_id, rule_id, state, severity, message, started_at)
+     VALUES ('20000000-0000-0000-0000-00000000000a','a1000000-0000-0000-0000-000000000001','firing','high','m',now());
+    RAISE EXCEPTION 'second firing alert for the same rule accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO alert_events (organization_id, rule_id, state, severity, message, started_at)
+     VALUES ('20000000-0000-0000-0000-00000000000a','a1000000-0000-0000-0000-000000000001','resolved','high','m',now());
+    RAISE EXCEPTION 'resolved alert without resolved_at accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END $$;
+COMMIT;
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000b';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM alert_rules) + (SELECT count(*) FROM notification_channels)
+     + (SELECT count(*) FROM alert_events) <> 0 THEN
+    RAISE EXCEPTION 'RLS breach: alerting cross-tenant';
+  END IF;
+END $$;
+COMMIT;
+BEGIN;
+SELECT set_config('app.discovery', 'on', true);
+DO $$ BEGIN
+  IF (SELECT count(*) FROM alert_rules) <> 1 THEN RAISE EXCEPTION 'alert rule discovery failed'; END IF;
+  IF (SELECT count(*) FROM notification_channels) <> 0 THEN RAISE EXCEPTION 'discovery opened channels'; END IF;
+END $$;
+COMMIT;
+
 -- Seed catalog present.
 DO $$ BEGIN
   IF (SELECT count(*) FROM permissions) < 11 THEN RAISE EXCEPTION 'permissions seed missing'; END IF;

@@ -263,6 +263,25 @@ Lifecycle: `open` → `investigating` | `acknowledged` | `resolved`; `investigat
 
 Automatic incidents are analysed by the detection job when they are created and again whenever they gain anomalies (at most every 5 minutes). A `recommendation_added` timeline event records each change of the leading hypothesis.
 
+## Alerts (JWT) — Phase 15
+
+Under `/api/v1/organizations/{orgId}/alerts`. Reading needs `incident.read`; changing needs `alert.manage` (Owner, Admin).
+
+**Rules** — `metric` and the unit of `threshold`: `error_rate` (% of requests answered 5xx), `availability` (% not 5xx), `p95_latency` / `p99_latency` / `avg_latency` (ms), `request_rate` (req/s), `db_duration` (database p95, ms), `service_unavailable` (no requests at all in the window from a service that has sent data before; no threshold), `incident_opened` (an incident at or above the rule's `severity`; no threshold). `operator` = `gt|gte|lt|lte`; `windowSeconds` = whole minutes, 60–86400 (default 300); `minRequests` (default 20) = rate and latency rules are not judged with less traffic in the window (state is kept); scope = `serviceId`, or `projectId`, or neither (every active service); `channelIds`; `enabled`; `notifyOnResolve` (default true).
+
+| Endpoint | Returns |
+|---|---|
+| `GET /rules`, `GET /rules/{id}` | Rules with metric label and unit, scope names, channels, number of alerts `firing`, `lastEvaluatedAt` |
+| `POST /rules` (201), `PUT /rules/{id}`, `DELETE /rules/{id}` (204) | Audited `alert_rule.*`. 400 `INVALID_METRIC` / `INVALID_OPERATOR` / `INVALID_THRESHOLD` (e.g. a percentage over 100) / `INVALID_WINDOW` / `INVALID_SEVERITY` / `CHANNEL_NOT_FOUND`, 404 for a service or project of another organization |
+| `GET /channels` | Channels with `target` shown as the email address, or for webhook/Slack only `scheme://host/…` (paths often contain secrets), last delivery time and status, number of rules |
+| `POST /channels` `{name, type: email\|webhook\|slack, target}` (201), `PATCH /channels/{id}` `{name?, target?, enabled?}`, `DELETE /channels/{id}` (204) | Webhook/Slack URLs must be `https://` (plain `http://` only with `PULSEOPS_ALLOW_HTTP_WEBHOOKS=true`); 409 `CHANNEL_NAME_TAKEN` |
+| `POST /channels/{id}/test` | Sends a test message now and returns the delivery record (`status` sent/failed and `error`) |
+| `GET /events?from&to&state=firing\|resolved\|all&ruleId&serviceId&cursor&limit` | Alert history, newest first with keyset pagination: rule, service or incident, state, severity, observed value, threshold, message, start/last value/resolution times and every delivery (`channelName`, `kind` firing/resolved, `status`, `attempts`, `error`) |
+| `GET /notifications?limit` | The latest deliveries, including tests |
+| `GET /status` | Evaluator health: last run/success, error, rules evaluated, alerts opened/resolved, notifications sent in the last run |
+
+**Delivery** — webhook bodies are JSON: `type` (`alert.firing`, `alert.resolved`, `alert.test`), `subject`, `text`, `rule` {id, name, metric, operator, threshold, windowSeconds, severity}, `service` {id, name}, `incident` {id, title}, `value`, `message`, `startedAt`, `resolvedAt`, `url`; headers `X-PulseOps-Event` and `User-Agent: PulseOps-Alerts/1.0`; redirects are not followed; a 2xx answer counts as delivered. Slack receives `{"text": …}`. Email goes through the configured SMTP server. Failed deliveries are retried on later runs, up to 3 attempts within 24 hours. Before every webhook call the host is resolved and loopback, private, link-local, carrier-grade-NAT and metadata addresses are refused unless `PULSEOPS_ALLOW_PRIVATE_WEBHOOKS=true` (self-hosted only).
+
 ## ML service (internal)
 
 `POST {PULSEOPS_ML_URL}/v1/detect` with header `X-PulseOps-ML-Secret` — see `ml-service/README.md`. Not exposed to customers.

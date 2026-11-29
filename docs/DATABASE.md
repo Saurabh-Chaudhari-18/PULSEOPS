@@ -66,6 +66,12 @@ Highlights:
 - Indexes for correlation and incident lists: `incident_anomalies (anomaly_id)`, `incidents (project_id, status)`, `anomalies (project_id, status, detected_at DESC)`.
 - Automatic incidents rely on V5's `incidents_active_dedup_uq` (one active incident per organization × dedup key).
 
+## V14 — alerting
+
+- `notification_channels` (email, webhook, slack; unique name per organization), `alert_rule_channels` (rule ↔ channel), `alert_events` (firing/resolved episodes; partial unique index `alert_events_firing_uq` on rule × service × incident with `NULLS NOT DISTINCT` while firing; `resolved_at` set exactly when resolved). All under tenant RLS.
+- `alert_rules` gains `description`, `min_requests`, `notify_on_resolve`, `last_evaluated_at`, the `incident_opened` metric and a SELECT-only discovery policy for the evaluator.
+- `alert_notifications` gains `alert_event_id`, `channel_id`, `kind` (firing/resolved/test), `attempts`, channel `slack`; `rule_id` becomes optional (test sends).
+
 ## Verification
 
 `scripts/verify_migrations.sh` recreates a scratch DB, applies all migrations **as the non-superuser app role**, and asserts: seed catalog, cross-tenant write rejected, cross-tenant read empty, no-context fail-closed, user-scoped membership visibility, no joining foreign organizations via user context, removed members losing visibility. Run it after every schema change. Includes V10 checks (credential row visible only with its hash, setting cleared at commit, no writes via hash context, histogram addition) and V11 checks (per-tenant span uniqueness and retry idempotence, metric upsert arithmetic, `metric_points` isolation). Migrations are applied in numeric version order like Flyway. Includes V12 checks (discovery visibility, read-only and transaction-scoped; anomaly merge) and V13 checks (one active automatic incident per dedup key, new event types accepted and unknown ones rejected, incident isolation). Last run: 2026-11-24, PostgreSQL 16, V1–V13 — PASS.

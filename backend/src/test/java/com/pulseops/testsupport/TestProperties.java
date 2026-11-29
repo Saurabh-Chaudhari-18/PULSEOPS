@@ -24,7 +24,9 @@ public final class TestProperties {
                 new PulseOpsProperties.Mail(true, "no-reply@pulseops.test"),
                 new PulseOpsProperties.Ml("http://localhost:8500", null, false, Duration.ofSeconds(60), 180, 5,
                         "medium", Duration.ofMinutes(10)),
-                new PulseOpsProperties.Ingest("https://ingest.pulseops.test", 1_048_576, 500, 200, 2, 600));
+                new PulseOpsProperties.Ingest("https://ingest.pulseops.test", 1_048_576, 500, 200, 2, 600),
+                new PulseOpsProperties.Alerts(false, Duration.ofSeconds(60), Duration.ofSeconds(5), 3, false, false),
+                new PulseOpsProperties.Retention(false, Duration.ofHours(1), 7, 30, 365, 5000));
     }
 
     public static PulseOpsProperties defaults() {
