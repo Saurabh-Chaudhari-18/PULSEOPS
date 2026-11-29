@@ -254,6 +254,15 @@ Lifecycle: `open` → `investigating` | `acknowledged` | `resolved`; `investigat
 | `POST /{id}/comments` `{body}` | `incident.manage` | 201 + comment |
 | `DELETE /{id}/comments/{commentId}` | `incident.manage` | 204; only the author's own comments (404 `COMMENT_NOT_FOUND` otherwise); a `comment_deleted` event stays in the timeline |
 
+### Root-cause analysis (Phase 14)
+
+| Endpoint | Permission | Returns |
+|---|---|---|
+| `GET /incidents/{id}/analysis` | `incident.read` | The stored analysis: `analyzedAt` (null before the first run), the analysed `period` and the `baseline` before it, `hypotheses` (best first: `code`, `title`, `summary`, `confidence` 0–0.9 with `confidenceLabel` likely/possible/weak, `serviceName`, supporting `observations` with numbers, `against` (observations that argue against it), troubleshooting `steps`, evidence references: `traceIds`, `operation`, `logMessage`, `dependency`), `similarIncidents` (resolved/closed incidents of the last year by TF-IDF cosine similarity ≥ 0.2: `incidentId`, `title`, `similarity`, `sharedTerms`, `resolutionNotes`) and a `note` that no hypothesis is confirmed |
+| `POST /incidents/{id}/analysis` | `incident.manage` | Analyses again with the latest telemetry, replaces the stored result, audited `incident.analysis_run` |
+
+Automatic incidents are analysed by the detection job when they are created and again whenever they gain anomalies (at most every 5 minutes). A `recommendation_added` timeline event records each change of the leading hypothesis.
+
 ## ML service (internal)
 
 `POST {PULSEOPS_ML_URL}/v1/detect` with header `X-PulseOps-ML-Secret` — see `ml-service/README.md`. Not exposed to customers.

@@ -24,6 +24,7 @@ import com.pulseops.anomaly.service.SeriesBuilder.SeriesRef;
 import com.pulseops.common.config.PulseOpsProperties;
 import com.pulseops.common.tenancy.TenantContext;
 import com.pulseops.incident.service.IncidentCorrelator;
+import com.pulseops.rca.service.RcaService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,14 +54,16 @@ public class AnomalyDetectionJob {
     private final TransactionTemplate tx;
     private final MlClient ml;
     private final IncidentCorrelator correlator;
+    private final RcaService rca;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final PulseOpsProperties.Ml settings;
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
 
     public AnomalyDetectionJob(JdbcTemplate jdbc, TransactionTemplate tx, MlClient ml, IncidentCorrelator correlator,
-                               ObjectMapper objectMapper, Clock clock, PulseOpsProperties props) {
+                               RcaService rca, ObjectMapper objectMapper, Clock clock, PulseOpsProperties props) {
         this.correlator = correlator;
+        this.rca = rca;
         this.jdbc = jdbc;
         this.tx = tx;
         this.ml = ml;
@@ -120,6 +123,7 @@ public class AnomalyDetectionJob {
                 int[] counts = TenantContext.callInOrganization(org.getKey(), () -> {
                     int[] detected = processOrganization(org.getKey(), org.getValue(), from, end, now, skips);
                     IncidentCorrelator.Result correlated = correlator.correlate(org.getKey());
+                    analyseIncidents(org.getKey());
                     return new int[]{detected[0], detected[1], correlated.incidentsCreated()};
                 });
                 services += org.getValue().size();
@@ -146,6 +150,15 @@ public class AnomalyDetectionJob {
     static Instant evaluationEnd(Instant now) {
         long seconds = now.minus(EXPORT_LAG).getEpochSecond();
         return Instant.ofEpochSecond(Math.floorDiv(seconds, 60) * 60);
+    }
+
+    /** Root-cause analysis of new or grown incidents; its failure never fails detection. */
+    private void analyseIncidents(UUID orgId) {
+        try {
+            rca.refreshStale(orgId);
+        } catch (RuntimeException e) {
+            log.warn("Root-cause analysis for organization {} failed: {}", orgId, e.toString());
+        }
     }
 
     Map<UUID, List<UUID>> discover(Instant since) {

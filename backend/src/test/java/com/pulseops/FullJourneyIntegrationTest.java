@@ -419,6 +419,17 @@ class FullJourneyIntegrationTest {
         assertThat(incidentDetail.get("timeline").get(0).get("type").asText()).isEqualTo("created");
         assertThat(incidentDetail.get("timeline").get(1).get("type").asText()).isEqualTo("anomaly_linked");
         assertThat(incidentDetail.get("evidence").get("from").isNull()).isFalse();
+
+        // Phase 14: the detection job analysed the new incident; analysis can be re-run on request.
+        JsonNode analysis = body(call(carol, get(incidentPath + "/analysis"), null, 200));
+        assertThat(analysis.get("analyzedAt").isNull()).as("analysed by the detection job").isFalse();
+        assertThat(analysis.get("hypotheses").size()).isGreaterThanOrEqualTo(1);
+        assertThat(analysis.get("hypotheses").get(0).get("confidence").asDouble()).isLessThanOrEqualTo(0.9);
+        assertThat(analysis.get("hypotheses").get(0).get("steps").size()).isGreaterThanOrEqualTo(1);
+        assertThat(analysis.get("note").asText()).contains("None is confirmed");
+        JsonNode rerun = body(call(carol, post(incidentPath + "/analysis"), null, 200));
+        assertThat(rerun.get("period").get("from").isNull()).isFalse();
+        assertThat(body(call(carol, get(incidentPath), null, 200)).get("timeline").toString()).contains("recommendation_added");
         assertThat(body(call(carol, get(orgApi + "/incidents?minSeverity=critical"), null, 200)).get("incidents"))
                 .isEmpty();
         call(carol, get(orgApi + "/incidents?status=gone"), null, 400);
@@ -489,6 +500,7 @@ class FullJourneyIntegrationTest {
         call(mallory, get("/api/v1/organizations/" + orgId + "/anomalies"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/incidents"), null, 404);
         call(mallory, get(incidentPath), null, 404);
+        call(mallory, get(incidentPath + "/analysis"), null, 404);
     }
 
     @Test

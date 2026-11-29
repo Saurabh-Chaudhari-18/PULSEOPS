@@ -296,3 +296,9 @@ Last updated: 2026-11-21 (Phases 3–6 completed)
 - Navigation: "Observe › Overview"; `/o/{org}` opens the overview; services without data open on their connection tab.
 
 **Tests executed (cloud):** strict TypeScript check against library stubs (TanStack Query typed precisely); 15 unit tests (client, formats, number formatting: absent data is a dash, latency/percent/rate/count/byte scales); Prettier formatting (`npm run format` added).
+
+## Phase 14 — Root Cause Analysis and Recommendations — CODE COMPLETE, awaiting PC test run (2026-11-29)
+
+**Completed (code), ADR-027:** `rca` module — `RcaSignals`, `SignalCollector` (reuses the API, database, runtime and trace read models; log-shape and outbound-call queries), `RootCauseRules` (nine rules, bounded confidence, fallback), `LogFingerprints`, `TfIdf`, `RcaService` (period/baseline, services from anomalies or the incident or its project, storage as recommendations, `recommendation_added` events only when the leading hypothesis changes), `RcaController` (`GET`/`POST /incidents/{id}/analysis`); the detection job analyses new or grown incidents after correlation.
+
+**Tests executed (cloud):** `RootCauseRulesTest` (10 tests incl. the live slow-database scenario ranking "Slow database queries" first with `SELECT PULSE_SLEEP(?)`), `TfIdfTest` (3), `LogFingerprintsTest` (2) — all passing on the JDK-only harness; all 13 RCA queries executed on PostgreSQL 16 under RLS with fixtures (log lines split by period, outbound calls excluding database spans, staleness, history document); offline compile check. **To run on the PC:** the three test classes and the journey's analysis step.

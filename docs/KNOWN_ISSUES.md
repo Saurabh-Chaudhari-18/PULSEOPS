@@ -47,3 +47,5 @@
 | 43 | Frontend | The services list showed green "Connected" for a service whose last data was an hour old, while its own page correctly said "no recent data". | FIXED (2026-11-24) — lists apply the same 15-minute freshness rule |
 | 44 | Frontend | The organization overview shows totals for the period but no trend chart: the backend has no organization-wide time series yet. Per-service trends are on each service page. | OPEN (Phase 16 analytics) |
 | 45 | Frontend | Trace IDs in the database tab are shown but not yet linked; the trace explorer arrives in frontend part 2b. | OPEN (part 2b) |
+| 46 | Root-cause analysis | Hypotheses are per service: a cause in a service that sends no telemetry (e.g. an external database or API) appears only indirectly, as a slow or failing dependency or database. | ACCEPTED |
+| 47 | Root-cause analysis | Confidence values are heuristic weights chosen by hand and checked against the slow-database live test and unit scenarios, not calibrated on labelled incidents. | ACCEPTED — revisit with real incident history |
