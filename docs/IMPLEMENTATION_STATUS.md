@@ -381,5 +381,5 @@ Phases 14–19 and frontend parts 2a/2b move to COMPLETED only when steps 1–4 
 | 3. Frontend `npm run typecheck` / `npm test` | **No type errors; 16 / 16 passed**; `npm audit`: 0 vulnerabilities |
 | 4. Live click-through with the sample order service and the `slow-db` fault | **Passed** (reported by the developer): every screen shows data; anomaly → incident → root cause → alert worked. Along the way, a mistyped ML secret was clearly reported on the Anomalies screen ("401 … invalid or missing X-PulseOps-ML-Secret") |
 | 5. Docker Compose stack | **Passed** (2026-11-30, Windows + Docker Desktop, Compose v5.6.1): images built from source; postgres, ml, backend and web all healthy; demo account created through nginx (`dev-bootstrap.ps1 -BaseUrl http://localhost:8088`); the sample order service sent OTLP through `http://localhost:8088/otlp`; Overview showed it connected and healthy |
-| 6. JMeter load test | Not yet run (#52) |
+| 6. JMeter load test | **Deferred** (2026-12-01, by choice): plan and instructions ready (`performance/jmeter/README.md`), JMeter not yet run; no numbers recorded (#52) |
 | 7. CI on GitHub | Not yet checked (#56) |

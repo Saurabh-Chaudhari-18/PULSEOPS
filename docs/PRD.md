@@ -86,7 +86,7 @@ Implementation proceeds through Phases 0–19 in order (see IMPLEMENTATION_STATU
 | 17 | Alert rules can be configured | Verified |
 | 18 | Multi-tenant isolation tests pass | Verified (288/288 on PostgreSQL 16) |
 | 19 | Security tests pass | Verified |
-| 20 | Performance tests are documented | **Not met** — plan and instructions documented, no measured results yet |
+| 20 | Performance tests are documented | **Open (deferred)** — plan and instructions documented, no measured results yet |
 | 21 | Cloud SaaS deployment is prepared | Prepared (images, Compose template, HTTPS and multi-instance guidance); not deployed |
 | 22 | Self-hosted deployment works | Verified (Docker Compose on the PC, 2026-11-30) |
 | 23 | Documentation is complete | Done |
