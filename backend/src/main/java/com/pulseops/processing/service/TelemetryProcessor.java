@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import com.pulseops.common.config.PulseOpsProperties;
 import com.pulseops.common.tenancy.TenantContext;
+import com.pulseops.deployment.service.DeploymentService;
 import com.pulseops.integration.service.TelemetryReceptionRecorder;
 import com.pulseops.processing.model.EventType;
 import com.pulseops.processing.model.IngestBatch;
@@ -45,6 +46,7 @@ public class TelemetryProcessor implements SmartLifecycle {
     private final TelemetryStore store;
     private final TelemetryReceptionRecorder reception;
     private final TransactionTemplate tx;
+    private final DeploymentService deployments;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong processed = new AtomicLong();
     private final AtomicLong failed = new AtomicLong();
@@ -52,12 +54,13 @@ public class TelemetryProcessor implements SmartLifecycle {
     private ExecutorService pool;
 
     public TelemetryProcessor(PulseOpsProperties props, TelemetryStore store, TelemetryReceptionRecorder reception,
-                              TransactionTemplate tx) {
+                              TransactionTemplate tx, DeploymentService deployments) {
         this.queue = new ArrayBlockingQueue<>(Math.max(1, props.ingest().queueCapacity()));
         this.workers = Math.max(1, props.ingest().workerThreads());
         this.store = store;
         this.reception = reception;
         this.tx = tx;
+        this.deployments = deployments;
     }
 
     /** @return false when the queue is full (caller must answer 503) or the processor is stopping */
@@ -81,6 +84,10 @@ public class TelemetryProcessor implements SmartLifecycle {
                 store.saveLogs(batch);
                 store.saveDbOperations(batch);
                 store.mergeMetricPoints(batch);
+                if (batch.release() != null) {
+                    deployments.observe(batch.organizationId(), batch.projectId(), batch.serviceId(), batch.release(),
+                            batch.receivedAt());
+                }
                 reception.recordReceived(batch.organizationId(), batch.serviceId(), batch.source(),
                         batch.receivedAt());
             });

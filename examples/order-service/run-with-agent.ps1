@@ -6,11 +6,17 @@
 .EXAMPLE
   $env:PULSEOPS_INGEST_KEY = 'po_...'      # from scripts/dev-bootstrap.ps1
   ./examples/order-service/run-with-agent.ps1
+
+.EXAMPLE
+  # Simulate a deployment: restart with another version; PulseOps records it automatically.
+  ./examples/order-service/run-with-agent.ps1 -Version 1.1.0
 #>
 param(
     [string]$IngestKey = $env:PULSEOPS_INGEST_KEY,
     [string]$OtlpEndpoint = $(if ($env:PULSEOPS_OTLP_ENDPOINT) { $env:PULSEOPS_OTLP_ENDPOINT } else { "http://localhost:8080/otlp" }),
     [string]$ServiceName = "order-service",
+    # Reported as the OpenTelemetry service.version; PulseOps records each new version as a deployment.
+    [string]$Version = "1.0.0",
     # Pinned for reproducible demos; pass -AgentVersion to use another release.
     [string]$AgentVersion = "2.32.0",
     [int]$TrafficPerSecond = 2
@@ -45,11 +51,11 @@ $env:OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
 $env:OTEL_EXPORTER_OTLP_ENDPOINT = $OtlpEndpoint
 $env:OTEL_EXPORTER_OTLP_HEADERS = "x-pulseops-key=$IngestKey"
 $env:OTEL_EXPORTER_OTLP_COMPRESSION = "gzip"
-$env:OTEL_RESOURCE_ATTRIBUTES = "deployment.environment.name=development"
+$env:OTEL_RESOURCE_ATTRIBUTES = "service.version=$Version,deployment.environment.name=development"
 # Demo-friendly: metrics every 15 s instead of the default 60 s.
 $env:OTEL_METRIC_EXPORT_INTERVAL = "15000"
 $env:SAMPLE_TRAFFIC_RPS = "$TrafficPerSecond"
 
 $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME "bin\java.exe" } else { "java" }
-Write-Host "Starting $ServiceName on http://127.0.0.1:8081 -> exporting to $OtlpEndpoint (Ctrl+C to stop)"
+Write-Host "Starting $ServiceName $Version on http://127.0.0.1:8081 -> exporting to $OtlpEndpoint (Ctrl+C to stop)"
 & $java "-javaagent:$agent" -jar $jar

@@ -7,6 +7,7 @@ import java.time.Instant;
 import com.pulseops.auth.repository.RefreshTokenRepository;
 import com.pulseops.auth.repository.UserActionTokenRepository;
 import com.pulseops.common.config.PulseOpsProperties;
+import com.pulseops.common.jobs.JobLeases;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,13 +27,15 @@ public class ExpiredTokenCleanup {
 
     private static final Logger log = LoggerFactory.getLogger(ExpiredTokenCleanup.class);
 
+    private final JobLeases leases;
     private final RefreshTokenRepository refreshTokens;
     private final UserActionTokenRepository actionTokens;
     private final PulseOpsProperties props;
     private final Clock clock;
 
     public ExpiredTokenCleanup(RefreshTokenRepository refreshTokens, UserActionTokenRepository actionTokens,
-                               PulseOpsProperties props, Clock clock) {
+                               PulseOpsProperties props, Clock clock, JobLeases leases) {
+        this.leases = leases;
         this.refreshTokens = refreshTokens;
         this.actionTokens = actionTokens;
         this.props = props;
@@ -47,7 +50,7 @@ public class ExpiredTokenCleanup {
             return;
         }
         try {
-            runOnce();
+            leases.runExclusively("token-cleanup", props.retention().interval(), this::runOnce);
         } catch (RuntimeException e) {
             log.warn("Expired token cleanup failed: {}", e.toString());
         }

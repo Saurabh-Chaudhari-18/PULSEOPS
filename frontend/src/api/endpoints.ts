@@ -47,6 +47,10 @@ import type {
   Role,
   Technology,
   User,
+  Deployment,
+  DeploymentInput,
+  DeploymentList,
+  DependencyMap,
 } from './types';
 
 const pub = { auth: false } as const;
@@ -286,4 +290,27 @@ export const settingsApi = {
 
 export const catalogApi = {
   services: (orgId: string) => api.get<Page<AppService>>(`${org(orgId)}/services`, { query: { size: 100 } }),
+};
+
+// ------------------------------------------------------------------------- deployments, dependency map
+
+export interface DeploymentQuery {
+  serviceId?: string;
+  projectId?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+}
+
+export const deploymentApi = {
+  list: (orgId: string, q: DeploymentQuery) =>
+    api.get<DeploymentList>(`${org(orgId)}/deployments`, { query: { ...q } }),
+  record: (orgId: string, serviceId: string, input: DeploymentInput) =>
+    api.post<Deployment>(`${org(orgId)}/services/${serviceId}/deployments`, input),
+  remove: (orgId: string, id: string) => api.delete<void>(`${org(orgId)}/deployments/${id}`),
+};
+
+export const topologyApi = {
+  map: (orgId: string, range: Range, projectId?: string, serviceId?: string) =>
+    api.get<DependencyMap>(`${org(orgId)}/dependencies`, { query: { ...range, projectId, serviceId } }),
 };

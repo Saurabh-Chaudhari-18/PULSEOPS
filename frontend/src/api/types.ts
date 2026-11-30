@@ -626,6 +626,10 @@ export interface Hypothesis {
   operation: string | null;
   logMessage: string | null;
   dependency: string | null;
+  /** Recent-deployment hypotheses: the version that went live, the one before, and its commit. */
+  version: string | null;
+  previousVersion: string | null;
+  commitSha: string | null;
 }
 
 export interface SimilarIncident {
@@ -858,4 +862,69 @@ export interface AuditEntry {
   ipAddress: string | null;
   detailsJson: string | null;
   createdAt: string;
+}
+
+// ------------------------------------------------------------------------- deployments
+
+export type DeploymentSource = 'detected' | 'api' | 'manual';
+
+export interface Deployment {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  projectId: string;
+  version: string;
+  previousVersion: string | null;
+  environment: string | null;
+  source: DeploymentSource;
+  description: string | null;
+  commitSha: string | null;
+  deployedAt: string;
+  lastSeenAt: string | null;
+  createdAt: string;
+}
+
+export interface DeploymentList {
+  from: string;
+  to: string;
+  deployments: Deployment[];
+}
+
+export interface DeploymentInput {
+  version: string;
+  environment?: string;
+  description?: string;
+  commitSha?: string;
+  deployedAt?: string;
+}
+
+// ------------------------------------------------------------------------- dependency map
+
+export type DependencyNodeType = 'SERVICE' | 'DATABASE' | 'EXTERNAL' | 'MESSAGING';
+
+export interface DependencyNode {
+  id: string;
+  type: DependencyNodeType;
+  name: string;
+  serviceId: string | null;
+  projectId: string | null;
+  detail: string | null;
+}
+
+export interface DependencyEdge {
+  source: string;
+  target: string;
+  calls: number;
+  callsPerMinute: number;
+  errors: number;
+  errorRate: number | null;
+  p95Ms: number | null;
+  avgMs: number | null;
+}
+
+export interface DependencyMap {
+  from: string;
+  to: string;
+  nodes: DependencyNode[];
+  edges: DependencyEdge[];
 }

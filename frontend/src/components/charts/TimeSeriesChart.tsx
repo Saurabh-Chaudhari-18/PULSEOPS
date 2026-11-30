@@ -11,7 +11,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { tokens } from '../../theme';
 import { chartInk } from './chartTheme';
 
@@ -22,6 +22,12 @@ export interface SeriesDef {
 }
 
 export type ChartRow = { t: number } & Record<string, number | null>;
+
+/** A moment to mark on the time axis, e.g. a deployment. */
+export interface ChartMarker {
+  t: number;
+  label: string;
+}
 
 interface TooltipItem {
   dataKey?: unknown;
@@ -49,6 +55,7 @@ export function TimeSeriesChart({
   format,
   height = 190,
   emptyText = 'No data in this period.',
+  markers = [],
 }: {
   title: string;
   rows: ChartRow[];
@@ -56,10 +63,14 @@ export function TimeSeriesChart({
   format: (value: number | null) => string;
   height?: number;
   emptyText?: string;
+  markers?: ChartMarker[];
 }) {
   const [asTable, setAsTable] = useState(false);
   const spanMs = rows.length > 1 ? rows[rows.length - 1].t - rows[0].t : 0;
   const hasData = rows.some((r) => series.some((s) => r[s.key] !== null && r[s.key] !== undefined));
+  const first = rows.length > 0 ? rows[0].t : 0;
+  const last = rows.length > 0 ? rows[rows.length - 1].t : 0;
+  const visibleMarkers = markers.filter((m) => m.t >= first && m.t <= last);
 
   const renderTooltip = ({
     active,
@@ -190,6 +201,16 @@ export function TimeSeriesChart({
                 cursor={{ stroke: chartInk.axis, strokeWidth: 1 }}
                 isAnimationActive={false}
               />
+              {visibleMarkers.map((m) => (
+                <ReferenceLine
+                  key={`${m.t}-${m.label}`}
+                  x={m.t}
+                  stroke={chartInk.marker}
+                  strokeDasharray="4 3"
+                  ifOverflow="hidden"
+                  label={{ value: m.label, position: 'insideTopLeft', fontSize: 10, fill: chartInk.marker }}
+                />
+              ))}
               {series.map((s) => (
                 <Line
                   key={s.key}
@@ -209,6 +230,11 @@ export function TimeSeriesChart({
             </LineChart>
           </ResponsiveContainer>
         </Box>
+      )}
+      {hasData && visibleMarkers.length > 0 && (
+        <Typography variant="caption" component="p" sx={{ mt: 0.75, color: tokens.muted }}>
+          Dashed lines: {visibleMarkers.map((m) => `${m.label} at ${timeLabel(m.t, spanMs)}`).join(', ')}
+        </Typography>
       )}
     </Paper>
   );

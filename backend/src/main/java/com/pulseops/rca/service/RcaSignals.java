@@ -93,9 +93,27 @@ public final class RcaSignals {
     public record AnomalyFact(String metric, String scope, String severity, String reason) {
     }
 
+    /** A deployment of the service shortly before or during the problem (ADR-031). */
+    public record DeploymentFact(String version, String previousVersion, Instant deployedAt, String source,
+                                 String environment, String commitSha) {
+    }
+
     public record ServiceSignals(UUID serviceId, String serviceName, Api api, Database database, Pool pool,
                                  Runtime runtime, List<Dependency> dependencies, List<LogPattern> logPatterns,
-                                 List<String> slowTraceIds, List<String> errorTraceIds) {
+                                 List<String> slowTraceIds, List<String> errorTraceIds,
+                                 List<DeploymentFact> deployments) {
+
+        public ServiceSignals {
+            deployments = deployments == null ? List.of() : List.copyOf(deployments);
+        }
+
+        /** Signals without deployment information. */
+        public ServiceSignals(UUID serviceId, String serviceName, Api api, Database database, Pool pool,
+                              Runtime runtime, List<Dependency> dependencies, List<LogPattern> logPatterns,
+                              List<String> slowTraceIds, List<String> errorTraceIds) {
+            this(serviceId, serviceName, api, database, pool, runtime, dependencies, logPatterns, slowTraceIds,
+                    errorTraceIds, List.of());
+        }
     }
 
     public record Signals(Instant from, Instant to, Instant baselineFrom, List<AnomalyFact> anomalies,

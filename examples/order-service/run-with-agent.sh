@@ -34,7 +34,8 @@ export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 export OTEL_EXPORTER_OTLP_ENDPOINT="$OTLP_ENDPOINT"
 export OTEL_EXPORTER_OTLP_HEADERS="x-pulseops-key=$PULSEOPS_INGEST_KEY"
 export OTEL_EXPORTER_OTLP_COMPRESSION=gzip
-export OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=development
+# service.version: PulseOps records each new version as a deployment (VERSION=1.1.0 ./run-with-agent.sh).
+export OTEL_RESOURCE_ATTRIBUTES="service.version=${VERSION:-1.0.0},deployment.environment.name=development"
 export OTEL_METRIC_EXPORT_INTERVAL=15000
 export SAMPLE_TRAFFIC_RPS="${SAMPLE_TRAFFIC_RPS:-2}"
 

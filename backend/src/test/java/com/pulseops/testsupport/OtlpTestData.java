@@ -61,6 +61,8 @@ public final class OtlpTestData {
     public static Resource javaAgentResource(String serviceName) {
         return Resource.newBuilder()
                 .addAttributes(attr("service.name", serviceName))
+                .addAttributes(attr("service.version", "1.4.2"))
+                .addAttributes(attr("deployment.environment.name", "production"))
                 .addAttributes(attr("telemetry.sdk.language", "java"))
                 .addAttributes(attr("telemetry.distro.name", "opentelemetry-java-instrumentation"))
                 .addAttributes(attr("process.command_line", "java -jar app.jar --db.password=hunter2"))

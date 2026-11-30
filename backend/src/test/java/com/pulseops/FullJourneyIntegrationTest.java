@@ -574,6 +574,43 @@ class FullJourneyIntegrationTest {
         assertThat(body(call(carol, get(orgApi + "/logs"), null, 200)).get("logs").size())
                 .as("recent telemetry survives cleanup").isGreaterThan(0);
 
+        // 14. Deployments (ADR-031): the agent's service.version was detected; a pipeline announces the next
+        //     version with the integration key; a person records and deletes one.
+        String deployments = orgApi + "/deployments?serviceId=" + serviceId;
+        JsonNode detected = body(call(carol, get(deployments), null, 200)).get("deployments");
+        assertThat(detected.toString()).contains("\"version\":\"1.4.2\"").contains("\"source\":\"detected\"")
+                .contains("\"environment\":\"production\"");
+        JsonNode announced = json.readTree(mvc.perform(post("/api/v1/ingest/v1/deployments")
+                        .header("X-PulseOps-Key", key).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"service\":\"checkout\",\"version\":\"1.4.3\",\"commitSha\":\"A1B2C3D\","
+                                + "\"description\":\"Faster checkout\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(announced.get("previousVersion").asText()).isEqualTo("1.4.2");
+        assertThat(announced.get("commitSha").asText()).isEqualTo("a1b2c3d");
+        assertThat(announced.get("source").asText()).isEqualTo("api");
+        mvc.perform(post("/api/v1/ingest/v1/deployments").header("X-PulseOps-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"service\":\"checkout\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/ingest/v1/deployments").header("X-PulseOps-Key", "po_" + "A".repeat(43))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"9\"}"))
+                .andExpect(status().isUnauthorized());
+        String manualId = field(call(carol, post(orgApi + "/services/" + serviceId + "/deployments"),
+                "{\"version\":\"1.4.4\",\"description\":\"Hotfix\"}", 201), "id");
+        call(carol, delete(orgApi + "/deployments/" + manualId), null, 204);
+        JsonNode history = body(call(carol, get(deployments), null, 200)).get("deployments");
+        assertThat(history.size()).isEqualTo(2);
+        assertThat(history.get(0).get("version").asText()).as("newest first").isEqualTo("1.4.3");
+
+        // 15. Dependency map (ADR-033): the agent's PostgreSQL client span becomes a database dependency.
+        JsonNode dependencies = body(call(carol, get(orgApi + "/dependencies"), null, 200));
+        assertThat(dependencies.get("nodes").toString()).contains("\"type\":\"DATABASE\"").contains("checkout");
+        assertThat(dependencies.get("edges").size()).isGreaterThan(0);
+        assertThat(body(call(carol, get(orgApi + "/dependencies?serviceId=" + serviceId), null, 200))
+                .get("edges").size()).isGreaterThan(0);
+        call(carol, get(orgApi + "/dependencies?from=" + Instant.now().minus(10, ChronoUnit.DAYS) + "&to="
+                + Instant.now()), null, 400);
+
         call(carol, get(monitoring + "/summary?from=not-a-time"), null, 400);
         Session mallory = registerAndLogin("mallory-" + suffix + "@it.test");
         call(mallory, get(monitoring + "/summary"), null, 404);
@@ -586,6 +623,10 @@ class FullJourneyIntegrationTest {
         call(mallory, get("/api/v1/organizations/" + orgId + "/alerts/events"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/analytics/incidents"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/retention"), null, 404);
+        call(mallory, get("/api/v1/organizations/" + orgId + "/deployments"), null, 404);
+        call(mallory, get("/api/v1/organizations/" + orgId + "/dependencies"), null, 404);
+        call(mallory, post("/api/v1/organizations/" + orgId + "/services/" + serviceId + "/deployments"),
+                "{\"version\":\"evil\"}", 404);
     }
 
     @Test

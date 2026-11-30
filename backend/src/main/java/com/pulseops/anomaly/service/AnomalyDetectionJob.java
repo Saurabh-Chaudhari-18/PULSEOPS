@@ -22,6 +22,7 @@ import com.pulseops.anomaly.service.SeriesBuilder.Built;
 import com.pulseops.anomaly.service.SeriesBuilder.RequestMinute;
 import com.pulseops.anomaly.service.SeriesBuilder.SeriesRef;
 import com.pulseops.common.config.PulseOpsProperties;
+import com.pulseops.common.jobs.JobLeases;
 import com.pulseops.common.tenancy.TenantContext;
 import com.pulseops.incident.service.IncidentCorrelator;
 import com.pulseops.rca.service.RcaService;
@@ -50,6 +51,7 @@ public class AnomalyDetectionJob {
     /** Telemetry for a minute keeps arriving for a few seconds after it ends. */
     static final Duration EXPORT_LAG = Duration.ofSeconds(20);
 
+    private final JobLeases leases;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final MlClient ml;
@@ -61,7 +63,9 @@ public class AnomalyDetectionJob {
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
 
     public AnomalyDetectionJob(JdbcTemplate jdbc, TransactionTemplate tx, MlClient ml, IncidentCorrelator correlator,
-                               RcaService rca, ObjectMapper objectMapper, Clock clock, PulseOpsProperties props) {
+                               RcaService rca, ObjectMapper objectMapper, Clock clock, PulseOpsProperties props,
+                               JobLeases leases) {
+        this.leases = leases;
         this.correlator = correlator;
         this.rca = rca;
         this.jdbc = jdbc;
@@ -94,7 +98,7 @@ public class AnomalyDetectionJob {
             fixedDelayString = "${pulseops.ml.detection-interval:60s}")
     public void scheduledRun() {
         if (settings.detectionEnabled()) {
-            runOnce();
+            leases.runExclusively("anomaly-detection", settings.detectionInterval(), this::runOnce);
         }
     }
 

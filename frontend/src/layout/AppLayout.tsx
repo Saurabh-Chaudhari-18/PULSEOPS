@@ -54,6 +54,7 @@ function navGroups(orgId: string): NavGroup[] {
         { label: 'Database monitoring', to: `${base}/database-monitoring`, permission: P.telemetryRead },
         { label: 'Logs', to: `${base}/logs`, permission: P.telemetryRead },
         { label: 'Traces', to: `${base}/traces`, permission: P.telemetryRead },
+        { label: 'Dependency map', to: `${base}/dependencies`, permission: P.telemetryRead },
       ],
     },
     {

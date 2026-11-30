@@ -6,7 +6,9 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import com.pulseops.common.config.PulseOpsProperties;
 import com.pulseops.common.error.ApiException;
+import com.pulseops.deployment.service.DeploymentService.DeploymentView;
 import com.pulseops.ingest.service.BoundedBody;
+import com.pulseops.ingest.service.DeploymentAnnouncements;
 import com.pulseops.ingest.service.IngestService;
 
 import org.springframework.http.HttpHeaders;
@@ -27,11 +29,17 @@ public class IngestController {
 
     public static final String KEY_HEADER = "X-PulseOps-Key";
 
+    /** Deployment announcements are tiny; anything bigger is a mistake or abuse. */
+    static final int MAX_ANNOUNCEMENT_BYTES = 16 * 1024;
+
     private final IngestService ingestService;
+    private final DeploymentAnnouncements announcements;
     private final int maxPayloadBytes;
 
-    public IngestController(IngestService ingestService, PulseOpsProperties props) {
+    public IngestController(IngestService ingestService, DeploymentAnnouncements announcements,
+                            PulseOpsProperties props) {
         this.ingestService = ingestService;
+        this.announcements = announcements;
         this.maxPayloadBytes = props.ingest().maxPayloadBytes();
     }
 
@@ -48,6 +56,18 @@ public class IngestController {
         byte[] body = BoundedBody.read(request.getInputStream(), request.getContentLengthLong(), maxPayloadBytes);
         IngestRequests.Accepted accepted = ingestService.accept(extractKey(keyHeader, authorization), body);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(accepted);
+    }
+
+    /** A CI/CD pipeline announces a deployment (ADR-031). 201 with the stored deployment. */
+    @PostMapping(path = "/api/v1/ingest/v1/deployments", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<DeploymentView> announceDeployment(
+            @RequestHeader(name = KEY_HEADER, required = false) String keyHeader,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            HttpServletRequest request) throws IOException {
+        byte[] body = BoundedBody.read(request.getInputStream(), request.getContentLengthLong(),
+                Math.min(maxPayloadBytes, MAX_ANNOUNCEMENT_BYTES));
+        DeploymentView view = announcements.announce(extractKey(keyHeader, authorization), body);
+        return ResponseEntity.status(HttpStatus.CREATED).body(view);
     }
 
     public static String extractKey(String keyHeader, String authorization) {

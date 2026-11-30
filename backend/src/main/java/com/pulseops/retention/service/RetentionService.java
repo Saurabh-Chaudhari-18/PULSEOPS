@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.pulseops.audit.service.AuditService;
 import com.pulseops.common.config.PulseOpsProperties;
+import com.pulseops.common.jobs.JobLeases;
 import com.pulseops.common.tenancy.OrgAccess;
 import com.pulseops.common.tenancy.TenantContext;
 import com.pulseops.retention.service.RetentionPolicy.DataType;
@@ -46,6 +47,7 @@ public class RetentionService {
         static final Status NEVER_RUN = new Status(true, null, null, null, 0, Map.of());
     }
 
+    private final JobLeases leases;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final AuditService audit;
@@ -54,7 +56,8 @@ public class RetentionService {
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
 
     public RetentionService(JdbcTemplate jdbc, TransactionTemplate tx, AuditService audit, Clock clock,
-                            PulseOpsProperties props) {
+                            PulseOpsProperties props, JobLeases leases) {
+        this.leases = leases;
         this.jdbc = jdbc;
         this.tx = tx;
         this.audit = audit;
@@ -126,7 +129,7 @@ public class RetentionService {
     @Scheduled(initialDelayString = "${pulseops.retention.interval:1h}", fixedDelayString = "${pulseops.retention.interval:1h}")
     public void scheduledRun() {
         if (settings.enabled()) {
-            runOnce(clock.instant());
+            leases.runExclusively("retention", settings.interval(), () -> runOnce(clock.instant()));
         }
     }
 

@@ -1,5 +1,9 @@
 package com.pulseops.rca.service;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -10,6 +14,7 @@ import java.util.Map;
 import com.pulseops.rca.service.RcaSignals.Api;
 import com.pulseops.rca.service.RcaSignals.Database;
 import com.pulseops.rca.service.RcaSignals.Dependency;
+import com.pulseops.rca.service.RcaSignals.DeploymentFact;
 import com.pulseops.rca.service.RcaSignals.LogPattern;
 import com.pulseops.rca.service.RcaSignals.Pair;
 import com.pulseops.rca.service.RcaSignals.Pool;
@@ -27,6 +32,11 @@ public final class RootCauseRules {
     public static final double MAX_CONFIDENCE = 0.9;
     public static final double MIN_CONFIDENCE = 0.25;
     public static final int MAX_HYPOTHESES = 4;
+    /** How long before the problem a deployment is still considered (ADR-031). */
+    public static final Duration DEPLOYMENT_LOOKBACK = Duration.ofMinutes(60);
+    /** A deployment this soon after the detected start still counts: detection starts a little early. */
+    static final Duration DEPLOYMENT_GRACE = Duration.ofMinutes(15);
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm 'UTC'").withZone(ZoneOffset.UTC);
 
     public record Hypothesis(String code, String title, String summary, double confidence, String serviceName,
                              List<String> observations, List<String> against, List<String> steps,
@@ -49,6 +59,7 @@ public final class RootCauseRules {
             add(out, trafficSurge(s));
             add(out, resourceSaturation(s));
             add(out, trafficDrop(s));
+            add(out, recentDeployment(s, signals.from()));
         }
         out.sort(Comparator.comparingDouble(Hypothesis::confidence).reversed());
         List<Hypothesis> kept = new ArrayList<>(out.stream().filter(h -> h.confidence() >= MIN_CONFIDENCE)
@@ -361,6 +372,84 @@ public final class RootCauseRules {
                         "Check the clients that normally call it for errors of their own.",
                         "Check whether a deployment removed or renamed routes."),
                 score.evidence);
+    }
+
+    /** A new version of the service started shortly before the problem (ADR-031). */
+    static Hypothesis recentDeployment(ServiceSignals s, Instant problemStart) {
+        if (problemStart == null || s.deployments().isEmpty()) {
+            return null;
+        }
+        DeploymentFact d = null;
+        for (DeploymentFact f : s.deployments()) {         // newest first
+            if (!f.deployedAt().isAfter(problemStart.plus(DEPLOYMENT_GRACE))
+                    && !f.deployedAt().isBefore(problemStart.minus(DEPLOYMENT_LOOKBACK))) {
+                d = f;
+                break;
+            }
+        }
+        if (d == null) {
+            return null;
+        }
+        long minutesBefore = Duration.between(d.deployedAt(), problemStart).toMinutes();
+        boolean close = Math.abs(minutesBefore) <= 15;
+        String when = minutesBefore > 2 ? minutesBefore + " minutes before the problem began"
+                : "around the time the problem began";
+        String verb = "detected".equals(d.source()) ? "first reported by the service at " : "deployed at ";
+        Score score = new Score(close ? 0.45 : 0.3, "Version " + d.version() + " was " + verb
+                + CLOCK.format(d.deployedAt()) + ", " + when + ".");
+        Api api = s.api();
+        boolean errorsRose = api != null && api.errorRate().rose(3, 0.01);
+        boolean slower = api != null && api.p95Ms().rose(1.5, 50);
+        LogPattern newError = null;
+        for (LogPattern p : s.logPatterns()) {
+            if (("ERROR".equals(p.level()) || "FATAL".equals(p.level())) && p.countBase() == 0 && p.countNow() > 0
+                    && (newError == null || p.countNow() > newError.countNow())) {
+                newError = p;
+            }
+        }
+        score.support(errorsRose, 0.1, "Server errors " + (api == null ? "" : change(api.errorRate(), Unit.PCT)) + ".");
+        score.support(slower, 0.1, "Request p95 " + (api == null ? "" : change(api.p95Ms(), Unit.MS)) + ".");
+        score.support(newError != null, 0.1, newError == null ? "" : "An error message never seen before appeared: \""
+                + shorten(newError.sample()) + "\" (" + newError.countNow() + " times).");
+        score.oppose(!errorsRose && !slower && newError == null, 0.1,
+                "This service's errors and latency did not change measurably.");
+        boolean trafficShift = api != null && (api.requestsPerSecond().rose(2, 0.5) || api.requestsPerSecond().fell(0.5, 0.2));
+        score.oppose(trafficShift, 0.1, "Traffic also changed sharply, which can cause this on its own.");
+
+        Map<String, Object> evidence = score.evidence;
+        evidence.put("version", d.version());
+        if (d.previousVersion() != null) {
+            evidence.put("previousVersion", d.previousVersion());
+        }
+        evidence.put("deployedAt", d.deployedAt().toString());
+        evidence.put("deploymentSource", d.source());
+        if (d.commitSha() != null) {
+            evidence.put("commitSha", d.commitSha());
+        }
+        if (d.environment() != null) {
+            evidence.put("environment", d.environment());
+        }
+        evidenceTraces(score, errorsRose ? s.errorTraceIds() : s.slowTraceIds());
+
+        String previous = d.previousVersion();
+        boolean redeploy = previous != null && previous.equals(d.version());
+        String steps1 = previous == null || redeploy
+                ? "Look at what changed in version " + d.version() + ": code, configuration, dependencies and database migrations."
+                : "Compare version " + d.version() + " with " + previous + ": start with changes to the slow or failing endpoints and queries.";
+        String steps2 = previous == null || redeploy
+                ? "Roll back if the impact is serious and the change is not clearly safe."
+                : "Roll back to " + previous + " if the impact is serious and the change is not clearly safe.";
+        return new Hypothesis("recent_deployment", "Deployment of version " + d.version(),
+                s.serviceName() + " started running version " + d.version()
+                        + (previous == null ? "" : redeploy ? " again" : " (previously " + previous + ")") + " " + when + ".",
+                score.confidence(), s.serviceName(), score.observations, score.against, List.of(
+                        steps1,
+                        steps2,
+                        d.commitSha() == null ? "Check the release notes of this version for configuration or migration changes."
+                                : "Check commit " + d.commitSha().substring(0, Math.min(12, d.commitSha().length()))
+                                + " and the changes before it for configuration or migration changes.",
+                        "If the problem continues after a rollback, the deployment was not the cause: follow the other hypotheses."),
+                evidence);
     }
 
     static Hypothesis fallback(Signals signals) {

@@ -19,10 +19,12 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import com.pulseops.common.tenancy.TenantContext;
+import com.pulseops.deployment.service.DeploymentService;
 import com.pulseops.integration.domain.IntegrationType;
 import com.pulseops.integration.service.TelemetryReceptionRecorder;
 import com.pulseops.processing.model.EventType;
 import com.pulseops.processing.model.IngestBatch;
+import com.pulseops.processing.model.ServiceRelease;
 import com.pulseops.processing.model.TelemetryEvent;
 import com.pulseops.processing.store.TelemetryStore;
 import com.pulseops.testsupport.TestProperties;
@@ -38,7 +40,9 @@ class TelemetryProcessorTest {
     private final TelemetryStore store = mock(TelemetryStore.class);
     private final TelemetryReceptionRecorder reception = mock(TelemetryReceptionRecorder.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
-    private final TelemetryProcessor processor = new TelemetryProcessor(TestProperties.defaults(), store, reception, tx);
+    private final DeploymentService deployments = mock(DeploymentService.class);
+    private final TelemetryProcessor processor = new TelemetryProcessor(TestProperties.defaults(), store, reception, tx,
+            deployments);
 
     private final UUID orgId = UUID.randomUUID();
     private final UUID serviceId = UUID.randomUUID();
@@ -105,6 +109,26 @@ class TelemetryProcessorTest {
         order.verify(store).mergeMetricPoints(batch);
         order.verify(reception).recordReceived(orgId, serviceId, IntegrationType.JAVA_AGENT, now);
         assertThat(processor.stats().processed()).isEqualTo(1);
+    }
+
+    @Test
+    void versionedBatchesAreReportedToDeploymentTracking() {
+        ServiceRelease release = new ServiceRelease("1.4.2", "production", null);
+        UUID projectId = UUID.randomUUID();
+        IngestBatch batch = new IngestBatch(UUID.randomUUID(), orgId, projectId, serviceId, UUID.randomUUID(),
+                IntegrationType.JAVA_AGENT, now, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                release);
+
+        processor.process(batch);
+
+        verify(deployments).observe(orgId, projectId, serviceId, release, now);
+    }
+
+    @Test
+    void batchesWithoutAVersionDoNotTouchDeployments() {
+        processor.process(batch(List.of()));
+
+        verify(deployments, never()).observe(any(), any(), any(), any(), any());
     }
 
     @Test

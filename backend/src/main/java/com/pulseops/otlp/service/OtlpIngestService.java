@@ -27,6 +27,7 @@ import com.pulseops.processing.model.DbOperationRecord;
 import com.pulseops.processing.model.IngestBatch;
 import com.pulseops.processing.model.LogRecordData;
 import com.pulseops.processing.model.MetricPointRecord;
+import com.pulseops.processing.model.ServiceRelease;
 import com.pulseops.processing.model.SpanRecord;
 import com.pulseops.processing.model.TelemetryEvent;
 import com.pulseops.processing.service.TelemetryProcessor;
@@ -174,6 +175,7 @@ public class OtlpIngestService {
             Map<String, Object> resolved = new HashMap<>();   // service name -> UUID or ApiException
             Map<UUID, List<T>> byService = new LinkedHashMap<>();
             Map<UUID, IntegrationType> sourceByService = new HashMap<>();
+            Map<UUID, ServiceRelease> releaseByService = new HashMap<>();
             long unresolved = 0;
             ApiException firstFailure = null;
 
@@ -190,6 +192,10 @@ public class OtlpIngestService {
                 UUID serviceId = (UUID) target;
                 byService.computeIfAbsent(serviceId, id -> new ArrayList<>()).addAll(resource.items());
                 sourceByService.putIfAbsent(serviceId, sourceOf(resource.resource()));
+                ServiceRelease release = ServiceRelease.fromResource(resource.resource());
+                if (release != null) {
+                    releaseByService.putIfAbsent(serviceId, release);
+                }
             }
 
             if (byService.isEmpty() && firstFailure != null) {
@@ -206,7 +212,8 @@ public class OtlpIngestService {
                 Contents c = assemble.apply(entry.getValue());
                 IngestBatch batch = new IngestBatch(UUID.randomUUID(), key.organizationId(), key.projectId(),
                         entry.getKey(), key.credentialId(), sourceByService.get(entry.getKey()), now, List.of(),
-                        c.derivedRequests(), c.spans(), c.logs(), c.dbOperations(), c.metricPoints());
+                        c.derivedRequests(), c.spans(), c.logs(), c.dbOperations(), c.metricPoints(),
+                        releaseByService.get(entry.getKey()));
                 if (!processor.submit(batch)) {
                     throw busy();
                 }

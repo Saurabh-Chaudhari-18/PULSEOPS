@@ -61,8 +61,34 @@ function HypothesisCard({ h, orgId, rank }: { h: Hypothesis; orgId: string; rank
               </Box>
             </>
           )}
-          {(h.traceIds.length > 0 || h.operation || h.logMessage || h.dependency) && (
+          {(h.traceIds.length > 0 || h.operation || h.logMessage || h.dependency || h.version) && (
             <Box sx={{ mt: 1.5, display: 'grid', gap: 0.5 }}>
+              {h.version && (
+                <Typography variant="body2">
+                  Version:{' '}
+                  <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5 }}>
+                    {h.version}
+                  </Box>
+                  {h.previousVersion && h.previousVersion !== h.version && (
+                    <>
+                      {' '}
+                      (before:{' '}
+                      <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5 }}>
+                        {h.previousVersion}
+                      </Box>
+                      )
+                    </>
+                  )}
+                  {h.commitSha && (
+                    <>
+                      , commit{' '}
+                      <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5 }}>
+                        {h.commitSha.slice(0, 12)}
+                      </Box>
+                    </>
+                  )}
+                </Typography>
+              )}
               {h.operation && (
                 <Typography variant="body2">
                   Statement:{' '}

@@ -53,7 +53,7 @@ public class RcaService {
     public record HypothesisView(String code, String title, String summary, double confidence, String confidenceLabel,
                                  String serviceName, List<String> observations, List<String> against,
                                  List<String> steps, List<String> traceIds, String operation, String logMessage,
-                                 String dependency) {
+                                 String dependency, String version, String previousVersion, String commitSha) {
     }
 
     public record SimilarIncident(UUID incidentId, String title, String severity, String status, Instant resolvedAt,
@@ -115,7 +115,8 @@ public class RcaService {
                 hypotheses.add(new HypothesisView(str(e.get("code")), r.title(), r.description(), r.confidence(),
                         label(r.confidence()), str(e.get("serviceName")), strings(e.get("observations")),
                         strings(e.get("against")), strings(e.get("steps")), strings(ev.get("traceIds")),
-                        str(ev.get("operation")), str(ev.get("logMessage")), str(ev.get("dependency"))));
+                        str(ev.get("operation")), str(ev.get("logMessage")), str(ev.get("dependency")),
+                        str(ev.get("version")), str(ev.get("previousVersion")), str(ev.get("commitSha"))));
             } else if ("historical_match".equals(r.kind())) {
                 similar.add(new SimilarIncident(uuid(e.get("incidentId")), r.title(), str(e.get("severity")),
                         str(e.get("status")), instant(e.get("resolvedAt")), r.confidence(), strings(e.get("sharedTerms")),

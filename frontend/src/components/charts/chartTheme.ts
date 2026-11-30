@@ -10,4 +10,6 @@ export const chartInk = {
   grid: '#E6EAF0',
   axis: '#C9D1DC',
   tick: '#6B778A',
+  /** Deployment markers: neutral ink, not a series or health colour. */
+  marker: '#4A5568',
 };

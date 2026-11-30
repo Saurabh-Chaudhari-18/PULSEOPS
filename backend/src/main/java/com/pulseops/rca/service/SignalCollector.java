@@ -31,6 +31,7 @@ import com.pulseops.monitoring.service.TimeWindow;
 import com.pulseops.rca.service.RcaSignals.Api;
 import com.pulseops.rca.service.RcaSignals.Database;
 import com.pulseops.rca.service.RcaSignals.Dependency;
+import com.pulseops.rca.service.RcaSignals.DeploymentFact;
 import com.pulseops.rca.service.RcaSignals.LogPattern;
 import com.pulseops.rca.service.RcaSignals.Pair;
 import com.pulseops.rca.service.RcaSignals.Pool;
@@ -99,7 +100,9 @@ public class SignalCollector {
         List<LogPattern> patterns = logPatterns(access.organizationId(), serviceId, baselineFrom, from, to);
         List<String> slow = traceIds(access, now, new TraceExplorerService.TraceFilter(serviceId, null, false, null, "slowest"));
         List<String> failing = traceIds(access, now, new TraceExplorerService.TraceFilter(serviceId, null, true, null, "slowest"));
-        return new ServiceSignals(serviceId, serviceName, apiSignals, dbSignals, pool, rt, dependencies, patterns, slow, failing);
+        List<DeploymentFact> deployments = deployments(access.organizationId(), serviceId, from, to);
+        return new ServiceSignals(serviceId, serviceName, apiSignals, dbSignals, pool, rt, dependencies, patterns, slow,
+                failing, deployments);
     }
 
     static TimeWindow windowOf(Instant from, Instant to, Clock clock) {
@@ -185,6 +188,16 @@ public class SignalCollector {
             return new Dependency(rs.getString("name"), rs.getLong("calls_now"), rs.getLong("errors_now"),
                     Pair.of(now, base), rs.getString("slowest_trace"));
         }, start, start, start, start, start, org, serviceId, Timestamp.from(baselineFrom), Timestamp.from(to)));
+        return out == null ? List.of() : List.copyOf(out);
+    }
+
+    /** Deployments from an hour before the problem began until its end (ADR-031). */
+    private List<DeploymentFact> deployments(UUID org, UUID serviceId, Instant from, Instant to) {
+        List<DeploymentFact> out = quietly("deployments", () -> jdbc.query(RcaSql.DEPLOYMENTS, (rs, n) ->
+                new DeploymentFact(rs.getString("version"), rs.getString("previous_version"),
+                        rs.getTimestamp("deployed_at").toInstant(), rs.getString("source"), rs.getString("environment"),
+                        rs.getString("commit_sha")),
+                org, serviceId, Timestamp.from(from.minus(RootCauseRules.DEPLOYMENT_LOOKBACK)), Timestamp.from(to)));
         return out == null ? List.of() : List.copyOf(out);
     }
 

@@ -25,6 +25,7 @@ import com.pulseops.ingest.service.IngestTargetResolver;
 import com.pulseops.integration.domain.IntegrationType;
 import com.pulseops.otlp.decode.OtlpDecoder;
 import com.pulseops.processing.model.IngestBatch;
+import com.pulseops.processing.model.ServiceRelease;
 import com.pulseops.processing.service.TelemetryProcessor;
 import com.pulseops.testsupport.MutableClock;
 import com.pulseops.testsupport.OtlpTestData;
@@ -115,6 +116,8 @@ class OtlpIngestServiceTest {
             assertThat(l.message()).startsWith("java.sql.SQLTransientConnectionException");
         });
         assertThat(batch.requestsForAggregation()).hasSize(1);
+        assertThat(batch.release()).as("service.version travels with the batch")
+                .isEqualTo(new ServiceRelease("1.4.2", "production", null));
         verify(authenticator).markUsed(serviceKey);
     }
 

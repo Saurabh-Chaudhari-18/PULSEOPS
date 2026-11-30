@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.pulseops.rca.service.RcaSignals.Api;
 import com.pulseops.rca.service.RcaSignals.Database;
 import com.pulseops.rca.service.RcaSignals.Dependency;
+import com.pulseops.rca.service.RcaSignals.DeploymentFact;
 import com.pulseops.rca.service.RcaSignals.LogPattern;
 import com.pulseops.rca.service.RcaSignals.Pair;
 import com.pulseops.rca.service.RcaSignals.Pool;
@@ -136,5 +137,74 @@ class RootCauseRulesTest {
         assertThat(p.ratio()).isNull();
         assertThat(Pair.of(null, 3.0).rose(1.1, 0)).isEqualTo(false);
         assertThat(Pair.of(0.4, 3.0).fell(0.5, 0.2)).isEqualTo(true);
+    }
+
+    // ---------------------------------------------------------------- recent deployment (ADR-031)
+
+    private static ServiceSignals withDeployments(Api api, List<LogPattern> logs, DeploymentFact... deployments) {
+        return new ServiceSignals(UUID.randomUUID(), "order-service", api, null, null, null, List.of(), logs,
+                List.of("t-slow"), List.of("t-error"), List.of(deployments));
+    }
+
+    private static DeploymentFact deployed(String version, String previous, Instant at, String source) {
+        return new DeploymentFact(version, previous, at, source, "production", "a1b2c3d4e5f6a7b8");
+    }
+
+    @Test
+    void aDeploymentJustBeforeNewErrorsIsAHypothesisWithItsVersions() {
+        ServiceSignals s = withDeployments(api(1.0, 1.0, 0.08, 0.001, 50, 45),
+                List.of(new LogPattern("npe", "NullPointerException in CheckoutService", "ERROR", 40, 0, "t-error")),
+                deployed("1.4.2", "1.4.1", T.minusSeconds(360), "api"));
+
+        Hypothesis h = RootCauseRules.recentDeployment(s, T);
+
+        assertThat(h.code()).isEqualTo("recent_deployment");
+        assertThat(h.title()).isEqualTo("Deployment of version 1.4.2");
+        assertThat(h.confidence()).isEqualTo(0.65);
+        assertThat(h.summary()).isEqualTo(
+                "order-service started running version 1.4.2 (previously 1.4.1) 6 minutes before the problem began.");
+        assertThat(h.observations().get(0))
+                .isEqualTo("Version 1.4.2 was deployed at 08:24 UTC, 6 minutes before the problem began.");
+        assertThat(h.evidence().get("previousVersion")).isEqualTo("1.4.1");
+        assertThat(h.evidence().get("commitSha")).isEqualTo("a1b2c3d4e5f6a7b8");
+        assertThat(h.evidence().get("traceIds")).isEqualTo(List.of("t-error"));
+        assertThat(h.steps().get(1)).isEqualTo("Roll back to 1.4.1 if the impact is serious and the change is not clearly safe.");
+        assertThat(evaluate(s).stream().anyMatch(x -> x.code().equals("recent_deployment"))).isEqualTo(true);
+    }
+
+    @Test
+    void aDetectedVersionIsDescribedAsFirstReported() {
+        Hypothesis h = RootCauseRules.recentDeployment(withDeployments(api(1.0, 1.0, 0, 0, 900, 40), List.of(),
+                deployed("2.0.0", null, T.plusSeconds(120), "detected")), T);
+        assertThat(h.observations().get(0))
+                .isEqualTo("Version 2.0.0 was first reported by the service at 08:32 UTC, around the time the problem began.");
+        assertThat(h.confidence()).isEqualTo(0.55);
+        assertThat(h.evidence().get("traceIds")).isEqualTo(List.of("t-slow"));
+    }
+
+    @Test
+    void aDeploymentWithoutMeasurableEffectIsWeak() {
+        Hypothesis h = RootCauseRules.recentDeployment(withDeployments(api(1.0, 1.0, 0, 0, 40, 40), List.of(),
+                deployed("1.4.2", "1.4.1", T.minusSeconds(1800), "manual")), T);
+        assertThat(h.confidence()).isEqualTo(0.2);
+        assertThat(h.against()).contains("This service's errors and latency did not change measurably.");
+    }
+
+    @Test
+    void aTrafficChangeAtTheSameTimeWeakensTheDeploymentExplanation() {
+        Hypothesis h = RootCauseRules.recentDeployment(withDeployments(api(3.0, 1.0, 0.08, 0.001, 50, 45), List.of(),
+                deployed("1.4.2", "1.4.1", T.minusSeconds(360), "api")), T);
+        assertThat(h.confidence()).isEqualTo(0.45);
+        assertThat(h.against()).contains("Traffic also changed sharply, which can cause this on its own.");
+    }
+
+    @Test
+    void deploymentsLongBeforeOrWellAfterTheStartAreIgnored() {
+        Api api = api(1.0, 1.0, 0.08, 0.001, 50, 45);
+        assertThat(RootCauseRules.recentDeployment(withDeployments(api, List.of(),
+                deployed("1.4.2", "1.4.1", T.minusSeconds(7200), "api")), T)).isNull();
+        assertThat(RootCauseRules.recentDeployment(withDeployments(api, List.of(),
+                deployed("1.4.3", "1.4.2", T.plusSeconds(1800), "api")), T)).isNull();
+        assertThat(RootCauseRules.recentDeployment(withDeployments(api, List.of()), T)).isNull();
     }
 }

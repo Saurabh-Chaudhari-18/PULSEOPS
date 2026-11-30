@@ -32,6 +32,7 @@ import { RootCausePage } from './pages/rca/RootCausePage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { TraceDetailPage } from './pages/traces/TraceDetailPage';
 import { TracesPage } from './pages/traces/TracesPage';
+import { DependencyMapPage } from './pages/topology/DependencyMapPage';
 import { theme } from './theme';
 
 export function createQueryClient() {
@@ -84,6 +85,7 @@ const router = createBrowserRouter([
           { path: 'logs', element: <LogsPage /> },
           { path: 'traces', element: <TracesPage /> },
           { path: 'traces/:traceId', element: <TraceDetailPage /> },
+          { path: 'dependencies', element: <DependencyMapPage /> },
           { path: 'anomalies', element: <AnomaliesPage /> },
           { path: 'incidents', element: <IncidentsPage /> },
           { path: 'incidents/:incidentId', element: <IncidentDetailPage /> },

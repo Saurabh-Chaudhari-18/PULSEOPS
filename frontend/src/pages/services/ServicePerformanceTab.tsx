@@ -31,6 +31,7 @@ import { useOrg } from '../../layout/OrgContext';
 import { timeAgo } from '../../lib/format';
 import { fmtBytes, fmtCount, fmtMs, fmtPct, fmtRate } from '../../lib/numbers';
 import { useTimeRange } from '../../lib/timeRange';
+import { DeploymentsPanel, deploymentMarkers, useServiceDeployments } from './DeploymentsPanel';
 import { fonts, tokens } from '../../theme';
 
 const SORTS = [
@@ -71,6 +72,8 @@ export function ServicePerformanceTab({ serviceId: fixedId }: { serviceId?: stri
     refetchInterval,
     placeholderData: keepPreviousData,
   });
+  const deployments = useServiceDeployments(orgId, serviceId);
+  const markers = deploymentMarkers(deployments.data?.deployments);
   const runtime = useQuery({
     queryKey: ['svc-runtime', orgId, serviceId, preset.key],
     queryFn: () => monitoringApi.runtime(orgId, serviceId, range()),
@@ -167,20 +170,25 @@ export function ServicePerformanceTab({ serviceId: fixedId }: { serviceId?: stri
             { key: 'p99', label: 'p99', color: SERIES[2] },
           ]}
           format={fmtMs}
+          markers={markers}
         />
         <TimeSeriesChart
           title="Throughput"
           rows={throughputRows}
           series={[{ key: 'rps', label: 'Requests', color: SERIES[0] }]}
           format={fmtRate}
+          markers={markers}
         />
         <TimeSeriesChart
           title="Server error rate"
           rows={errorRows}
           series={[{ key: 'errors', label: 'Error rate', color: SERIES[0] }]}
           format={fmtPct}
+          markers={markers}
         />
       </ChartGrid>
+
+      {s && <DeploymentsPanel serviceId={serviceId} serviceName={s.serviceName} deployments={deployments} />}
 
       <Panel
         title="Endpoints"

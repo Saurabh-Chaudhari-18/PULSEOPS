@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 
 import com.pulseops.alert.service.AlertMetrics.Metric;
 import com.pulseops.common.config.PulseOpsProperties;
+import com.pulseops.common.jobs.JobLeases;
 import com.pulseops.common.tenancy.OrgAccess;
 import com.pulseops.common.tenancy.TenantContext;
 import com.pulseops.monitoring.service.ApiMonitoringService;
@@ -66,6 +67,7 @@ public class AlertEvaluator {
         static final Outcome UNKNOWN = new Outcome(false, null, false);
     }
 
+    private final JobLeases leases;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final ApiMonitoringService api;
@@ -76,7 +78,9 @@ public class AlertEvaluator {
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
 
     public AlertEvaluator(JdbcTemplate jdbc, TransactionTemplate tx, ApiMonitoringService api,
-                          DatabaseMonitoringService database, AlertService alerts, Clock clock, PulseOpsProperties props) {
+                          DatabaseMonitoringService database, AlertService alerts, Clock clock, PulseOpsProperties props,
+                          JobLeases leases) {
+        this.leases = leases;
         this.jdbc = jdbc;
         this.tx = tx;
         this.api = api;
@@ -96,7 +100,7 @@ public class AlertEvaluator {
             fixedDelayString = "${pulseops.alerts.evaluation-interval:60s}")
     public void scheduledRun() {
         if (props.alerts().evaluationEnabled()) {
-            runOnce(clock.instant());
+            leases.runExclusively("alert-evaluation", props.alerts().evaluationInterval(), () -> runOnce(clock.instant()));
         }
     }
 

@@ -45,4 +45,12 @@ public final class IngestRequests {
 
     public record Accepted(String batchId, int accepted) {
     }
+
+    /**
+     * Wire format of {@code POST /api/v1/ingest/v1/deployments}: a pipeline announcing that a
+     * version was deployed. Only {@code version} is required; {@code deployedAt} defaults to now.
+     */
+    public record DeploymentAnnouncement(String service, String version, String environment, String description,
+                                         String commitSha, String deployedAt) {
+    }
 }

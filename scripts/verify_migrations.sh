@@ -356,6 +356,52 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 
+-- V16 deployments: tenant-isolated; versions and commit ids constrained.
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000a';
+INSERT INTO deployments (organization_id, project_id, service_id, version, source, deployed_at)
+ VALUES ('20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000001',
+         '40000000-0000-0000-0000-00000000000a','1.4.2','detected',now());
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO deployments (organization_id, project_id, service_id, version, source, deployed_at)
+     VALUES ('20000000-0000-0000-0000-00000000000b','30000000-0000-0000-0000-000000000002',
+             '40000000-0000-0000-0000-00000000000b','evil','api',now());
+    RAISE EXCEPTION 'RLS breach: deployment written into another tenant';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO deployments (organization_id, project_id, service_id, version, source, commit_sha, deployed_at)
+     VALUES ('20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000001',
+             '40000000-0000-0000-0000-00000000000a','1.4.3','api','NOT-A-SHA',now());
+    RAISE EXCEPTION 'invalid commit id accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END $$;
+COMMIT;
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000b';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM deployments) <> 0 THEN RAISE EXCEPTION 'RLS breach: deployments cross-tenant'; END IF;
+END $$;
+COMMIT;
+
+-- V17 job leases: one holder at a time; an expired lease can be taken over.
+INSERT INTO job_leases (name, holder, acquired_at, expires_at) VALUES ('verify-job', 'a', now(), now() + interval '1 minute');
+DO $$ DECLARE taken int; BEGIN
+  INSERT INTO job_leases AS l (name, holder, acquired_at, expires_at) VALUES ('verify-job', 'b', now(), now() + interval '1 minute')
+  ON CONFLICT (name) DO UPDATE SET holder = EXCLUDED.holder, acquired_at = EXCLUDED.acquired_at, expires_at = EXCLUDED.expires_at
+  WHERE l.expires_at < now() OR l.holder = EXCLUDED.holder;
+  GET DIAGNOSTICS taken = ROW_COUNT;
+  IF taken <> 0 THEN RAISE EXCEPTION 'a held job lease was taken by another instance'; END IF;
+  UPDATE job_leases SET expires_at = now() - interval '1 second' WHERE name = 'verify-job';
+  INSERT INTO job_leases AS l (name, holder, acquired_at, expires_at) VALUES ('verify-job', 'b', now(), now() + interval '1 minute')
+  ON CONFLICT (name) DO UPDATE SET holder = EXCLUDED.holder, acquired_at = EXCLUDED.acquired_at, expires_at = EXCLUDED.expires_at
+  WHERE l.expires_at < now() OR l.holder = EXCLUDED.holder;
+  GET DIAGNOSTICS taken = ROW_COUNT;
+  IF taken <> 1 THEN RAISE EXCEPTION 'an expired job lease could not be taken over'; END IF;
+END $$;
+
 -- Seed catalog present.
 DO $$ BEGIN
   IF (SELECT count(*) FROM permissions) < 11 THEN RAISE EXCEPTION 'permissions seed missing'; END IF;

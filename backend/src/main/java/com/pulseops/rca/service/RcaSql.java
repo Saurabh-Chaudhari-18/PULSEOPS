@@ -60,6 +60,20 @@ final class RcaSql {
             LIMIT 20
             """;
 
+    /** org, service, from, to: deployments of the service in the window, newest first, with the version before. */
+    static final String DEPLOYMENTS = """
+            SELECT d.version, d.environment, d.source, d.commit_sha, d.deployed_at,
+                   (SELECT p.version FROM deployments p
+                    WHERE p.organization_id = d.organization_id AND p.service_id = d.service_id
+                      AND (p.deployed_at, p.created_at) < (d.deployed_at, d.created_at)
+                    ORDER BY p.deployed_at DESC, p.created_at DESC
+                    LIMIT 1) AS previous_version
+            FROM deployments d
+            WHERE d.organization_id = ? AND d.service_id = ? AND d.deployed_at >= ? AND d.deployed_at < ?
+            ORDER BY d.deployed_at DESC, d.created_at DESC
+            LIMIT 5
+            """;
+
     /** org, incident: the stored hypotheses and matches, best first. */
     static final String RECOMMENDATIONS = """
             SELECT id, kind, title, description, confidence, rank, evidence::text AS evidence, created_at
