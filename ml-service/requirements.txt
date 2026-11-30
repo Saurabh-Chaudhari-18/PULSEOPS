@@ -1,6 +1,6 @@
 # PulseOps ML service — runtime dependencies (free/open-source only).
 # Detection is robust statistics over numpy (ADR-023); no heavyweight ML stack needed.
-fastapi>=0.115,<1
+fastapi>=0.165.0,<1
 uvicorn>=0.30,<1
 numpy>=1.26,<3
 pydantic>=2.7,<3
