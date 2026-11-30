@@ -3,12 +3,12 @@
 
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
-# Dependencies first, so source changes do not re-download them.
 COPY pom.xml .
-RUN mvn -q -B dependency:go-offline
 COPY src ./src
 # Tests run in CI / the IDE against a real PostgreSQL (docs/DEVELOPMENT.md), not in the image build.
-RUN mvn -q -B -DskipTests package \
+# The Maven repository is a BuildKit cache, so rebuilds do not download dependencies again.
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -DskipTests package \
  && cp target/pulseops-backend-*.jar /tmp/app.jar
 
 FROM eclipse-temurin:21-jre-alpine

@@ -46,10 +46,8 @@ Requirements: Docker Engine 24+ with Compose v2.24+ (Docker Desktop on Windows/m
 ```bash
 git clone https://github.com/<your-account>/PULSEOPS.git
 cd PULSEOPS/deployment
-cp .env.example .env
-# Fill in the four secrets — run this once per secret and paste each result:
-openssl rand -base64 48
-nano .env
+./init-env.sh               # creates .env with four new random secrets
+                            # (add --no-email for an install without SMTP)
 docker compose up -d --build
 docker compose ps          # wait until every service says "healthy"
 ```
@@ -58,10 +56,9 @@ docker compose ps          # wait until every service says "healthy"
 
 ```powershell
 cd F:\PULSEOPS\deployment
-Copy-Item .env.example .env
-# Generate one value per secret and paste each into .env:
-[Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
-notepad .env
+Set-ExecutionPolicy -Scope Process Bypass
+./init-env.ps1              # creates .env with four new random secrets
+                            # (add -NoEmail for an install without SMTP)
 docker compose up -d --build
 docker compose ps
 ```

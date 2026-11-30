@@ -38,7 +38,7 @@ A modular Spring Boot monolith (Java 21), a stateless Python ML service and a Re
 
 ```bash
 cd deployment
-cp .env.example .env          # fill in the four secrets (openssl rand -base64 48)
+./init-env.sh --no-email      # Windows: ./init-env.ps1 -NoEmail  — creates .env with random secrets
 docker compose up -d --build
 ```
 

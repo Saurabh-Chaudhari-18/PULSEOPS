@@ -72,6 +72,9 @@ services:
       PULSEOPS_RETENTION_RAW_DAYS: ${PULSEOPS_RETENTION_RAW_DAYS:-7}
       PULSEOPS_RETENTION_METRICS_DAYS: ${PULSEOPS_RETENTION_METRICS_DAYS:-30}
       PULSEOPS_RETENTION_INTELLIGENCE_DAYS: ${PULSEOPS_RETENTION_INTELLIGENCE_DAYS:-365}
+      # Abuse limits; raise them only for a load test (performance/jmeter/README.md).
+      PULSEOPS_API_RATE_PER_USER: ${PULSEOPS_API_RATE_PER_USER:-600}
+      PULSEOPS_INGEST_RATE_PER_KEY: ${PULSEOPS_INGEST_RATE_PER_KEY:-600}
     # SMTP settings live in their own optional file: an empty SPRING_MAIL_HOST would
     # still switch Spring's mail support on, so they are only passed when really set.
     env_file:

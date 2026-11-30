@@ -25,6 +25,10 @@ Nothing here contains results. Record numbers only from a real run, with the mac
    ```
 4. Look up `orgId` and `serviceId` (both in the address bar of the service page in the web app).
 
+### Against the Docker stack (recommended: production-like, with memory limits)
+
+In `deployment/.env` set `PULSEOPS_API_RATE_PER_USER=1000000` and `PULSEOPS_INGEST_RATE_PER_KEY=1000000`, run `docker compose up -d`, then use `http://localhost:8088` instead of `18080` above and `-Jport=8088` below (requests then also pass through nginx). Watch resources with `docker stats`. Set both limits back to `600` afterwards.
+
 ## Run (non-GUI, Apache JMeter 5.6)
 
 ```

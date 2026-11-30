@@ -87,8 +87,7 @@ jobs:
       - name: Compose file is valid
         working-directory: deployment
         run: |
-          cp .env.example .env
-          sed -i 's/^POSTGRES_SUPERUSER_PASSWORD=$/POSTGRES_SUPERUSER_PASSWORD=x/; s/^PULSEOPS_DB_PASSWORD=$/PULSEOPS_DB_PASSWORD=x/; s/^PULSEOPS_JWT_SECRET=$/PULSEOPS_JWT_SECRET=x/; s/^PULSEOPS_ML_SECRET=$/PULSEOPS_ML_SECRET=x/' .env
+          ./init-env.sh --no-email
           docker compose config --quiet
       - name: Images build
         working-directory: deployment
