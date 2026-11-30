@@ -10,7 +10,7 @@ COPY . .
 # Type-checks, then bundles into dist/.
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Templates are rendered by the image's entrypoint (only variables set in the environment
 # are substituted, so nginx's own $variables are left alone).
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
