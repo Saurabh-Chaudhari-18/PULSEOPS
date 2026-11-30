@@ -88,9 +88,9 @@ Implementation proceeds through Phases 0–19 in order (see IMPLEMENTATION_STATU
 | 19 | Security tests pass | Verified |
 | 20 | Performance tests are documented | **Not met** — plan and instructions documented, no measured results yet |
 | 21 | Cloud SaaS deployment is prepared | Prepared (images, Compose template, HTTPS and multi-instance guidance); not deployed |
-| 22 | Self-hosted deployment works | **Not yet verified** — images not built yet |
+| 22 | Self-hosted deployment works | Verified (Docker Compose on the PC, 2026-11-30) |
 | 23 | Documentation is complete | Done |
 | 24 | A sample application demonstrates the integration | Verified |
 
-21 of 24 criteria are verified. PulseOps v1.0 is **not complete** until the Docker stack runs (22) and a load test is measured (20). It is not claimed to be production-ready.
+22 of 24 criteria are verified. PulseOps v1.0 is **not complete** until a load test is measured (20). It is not claimed to be production-ready.
 

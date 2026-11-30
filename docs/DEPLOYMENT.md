@@ -11,7 +11,7 @@ PulseOps runs from one codebase in two ways:
 
 Nothing in the code differs between the two: every address, secret and limit comes from environment variables. There are no hardcoded URLs or secrets.
 
-> **Status.** The Compose stack is validated (`docker compose config`), the database initialisation script was run against PostgreSQL 16, and every container's configuration was reviewed, but the images have not yet been built and started end to end. Treat the first install as a test; report anything that fails in `docs/KNOWN_ISSUES.md`.
+> **Status.** Verified on 2026-11-30 on Windows with Docker Desktop (Compose v5.6.1): all four images built from source, every service healthy, and a sample application sending OpenTelemetry data through the web container. Not yet tested on Linux servers or behind a TLS proxy.
 
 ## 1. What runs
 
