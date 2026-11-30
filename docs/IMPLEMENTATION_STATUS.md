@@ -2,7 +2,7 @@
 
 Statuses: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `COMPLETED`
 
-Last updated: 2026-11-30 (PC validation passed for phases 14–17 and every screen)
+Last updated: 2026-12-01 (v1.1 enhancements written; PC test run pending)
 
 ## Phase Overview
 
@@ -29,6 +29,7 @@ Last updated: 2026-11-30 (PC validation passed for phases 14–17 and every scre
 | 18 | SaaS and Self-Hosted Deployment | COMPLETED (self-hosted verified on the PC; SaaS prepared, not deployed) |
 | 19 | Documentation and Final Product Validation | IN PROGRESS — PC validation steps 1–4 passed; Docker, load test, CI pending |
 | FE | Frontend (all screens) | COMPLETED |
+| v1.1 | Deployments, dependency map, single-instance jobs | CODE COMPLETE — PC test run pending |
 
 ---
 
@@ -383,3 +384,18 @@ Phases 14–19 and frontend parts 2a/2b move to COMPLETED only when steps 1–4 
 | 5. Docker Compose stack | **Passed** (2026-11-30, Windows + Docker Desktop, Compose v5.6.1): images built from source; postgres, ml, backend and web all healthy; demo account created through nginx (`dev-bootstrap.ps1 -BaseUrl http://localhost:8088`); the sample order service sent OTLP through `http://localhost:8088/otlp`; Overview showed it connected and healthy |
 | 6. JMeter load test | **Deferred** (2026-12-01, by choice): plan and instructions ready (`performance/jmeter/README.md`), JMeter not yet run; no numbers recorded (#52) |
 | 7. CI on GitHub | Not yet checked (#56) |
+
+## v1.1 — Deployments, dependency map, single-instance jobs — CODE COMPLETE, awaiting PC run (2026-12-01)
+
+**Completed (code):**
+- **Deployment tracking (ADR-031):** V16 `deployments`; versions detected from OpenTelemetry `service.version` during processing (new version or rollback after an hour; rolling updates ignored; announced deployments confirmed, not duplicated); pipeline announcements `POST /api/v1/ingest/v1/deployments` with the integration key; list / record / delete in the web API (audited). Root-cause rule `recent_deployment`; hypotheses expose version, previous version and commit. Service page: dashed deployment markers on the latency, throughput and error charts (listed in words under each chart) and a Deployments panel with a ready-to-copy pipeline step. Sample app reports `service.version` (`run-with-agent.ps1 -Version 1.1.0` simulates a deployment).
+- **Dependency map (ADR-033):** `GET /dependencies` from spans — service-to-service, database, queue and external edges with calls, rate, failures, p95 and average, filtered by project or service, ≤ 7 days. New "Dependency map" screen (Observe): columns by call depth, line width by call rate, failing connections red and dashed with the word "failing" in the details, health of each service as dot and word, keyboard-reachable service nodes, and a table view.
+- **Single-instance background jobs (ADR-032):** V17 `job_leases`; detection, alert evaluation, retention and token cleanup run on one backend instance at a time (KNOWN_ISSUES #32 resolved in code).
+
+**Tests executed (cloud and the PC's Linux workspace):**
+- PostgreSQL 16: migrations V1–V17 and `verify_migrations.sh` with new V16/V17 checks pass (deployments tenant-isolated, invalid commit rejected, job lease cannot be taken while held and can be taken once expired). Every new SQL statement executed as `pulseops_app` under RLS with fixtures: deployment detection/touch/insert/list/previous version/delete, RCA deployment query, job lease acquire/finish, and the four dependency map queries (service match, database name, URL host without credentials, queue; another tenant sees nothing).
+- JDK unit tests: `DeploymentDecisionTest` (8), `ServiceReleaseTest` (4), `RootCauseRulesTest` (15, incl. 5 new), `TopologyAssemblyTest` (4) — all pass. `JobLeasesTest`, `ExpiredTokenCleanupTest`, `TelemetryProcessorTest` (2 new), `OtlpIngestServiceTest` (version on batches) and journey steps 14–15 need Mockito/Spring: run on the PC.
+- Offline Java check: 269 files, no errors.
+- Frontend: **real** `tsc -b` against the PC's installed React/MUI/Recharts/TanStack types (in the PC's Linux workspace, on a scratch clone): no errors. 21 logic tests pass (5 new for the map layout).
+
+**Not yet done:** the backend suite in IntelliJ (expect about 300 tests), `npm test` on the PC, and a live check: restart the sample app with `-Version 1.1.0`, watch the deployment appear and the dependency map fill.

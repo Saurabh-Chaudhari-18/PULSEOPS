@@ -77,6 +77,16 @@ Highlights:
 - `organizations` gains a SELECT-only discovery policy (active only while `app.discovery = 'on'`) so the cleanup job can list organizations; all deletes then run under each organization's tenant context.
 - Index `telemetry_events (organization_id, occurred_at)` for expiry; `data_retention_policies.data_type` also accepts `alert_history`.
 
+## V16 — deployments (ADR-031)
+
+- `deployments`: one row per version going live per service — `version`, `environment`, `source` (`detected`, `api`, `manual`), `description`, `commit_sha` (hex, checked), `deployed_at`, `last_seen_at` (refreshed at most every 5 minutes per instance while the version reports), `created_by`. Indexes on service × time, service × version × time and organization × time. Tenant RLS like every tenant table.
+- Detection serialises per service with `pg_advisory_xact_lock(hashtextextended(service_id, 31))` inside the batch's transaction.
+- Not covered by the retention job (rows are tiny); deleted with their service or organization.
+
+## V17 — job leases (ADR-032)
+
+- `job_leases (name, holder, acquired_at, expires_at)`: which backend instance runs each background job. Not tenant data (no `organization_id`, no RLS); times use the database clock.
+
 ## Verification
 
 `scripts/verify_migrations.sh` recreates a scratch DB, applies all migrations **as the non-superuser app role**, and asserts: seed catalog, cross-tenant write rejected, cross-tenant read empty, no-context fail-closed, user-scoped membership visibility, no joining foreign organizations via user context, removed members losing visibility. Run it after every schema change. Includes V10 checks (credential row visible only with its hash, setting cleared at commit, no writes via hash context, histogram addition) and V11 checks (per-tenant span uniqueness and retry idempotence, metric upsert arithmetic, `metric_points` isolation). Migrations are applied in numeric version order like Flyway. Includes V12 checks (discovery visibility, read-only and transaction-scoped; anomaly merge) and V13 checks (one active automatic incident per dedup key, new event types accepted and unknown ones rejected, incident isolation). Last run: 2026-11-24, PostgreSQL 16, V1–V13 — PASS.

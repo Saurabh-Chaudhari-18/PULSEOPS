@@ -49,9 +49,11 @@ In the Docker deployment an unprivileged nginx container serves the app and prox
 | `rca` | Signal collection, root-cause rules, historical matching |
 | `alert` | Rules, channels, evaluator, delivery with retries |
 | `analytics` | Organization-wide traffic, rankings, incident statistics, reliability |
+| `deployment` | Versions of each service: detected from telemetry, announced by pipelines, recorded by people |
+| `topology` | Dependency map from spans |
 | `retention` | Retention policies and the hourly cleanup job |
 | `audit` | Append-only audit log |
-| `common` | Configuration, security chains, tenancy, errors, web limits, mail |
+| `common` | Configuration, security chains, tenancy, errors, web limits, mail, job leases |
 
 **Rules:** each module exposes `api` (controllers, DTOs) and `service`; storage stays inside its module. No controller reaches into another module's repository. Parameterised SQL only.
 
@@ -61,10 +63,13 @@ In the Docker deployment an unprivileged nginx container serves the app and prox
 2. **Processing:** route templates (low cardinality), one-minute API aggregates with mergeable latency histograms, spans (deduplicated per tenant), logs, database calls, runtime metric points.
 3. **Detection** (ADR-023/024), every minute: services with recent data are found via a transaction-local discovery policy; each service's series (requests, p95, errors, database p95, pool use, busiest endpoints) is built under its tenant and sent to the ML service; findings are stored and merged by the backend.
 4. **Correlation** (ADR-025): anomalies in the same project and time window join one active automatic incident; incidents auto-resolve when their anomalies end.
-5. **Root-cause analysis** (ADR-027): for new or grown incidents, signals for the incident period are compared with the period before; nine rules produce ranked hypotheses with bounded confidence; TF-IDF cosine similarity finds similar resolved incidents. Stored as recommendations; the timeline notes when the leading hypothesis changes.
+5. **Root-cause analysis** (ADR-027): for new or grown incidents, signals for the incident period are compared with the period before; ten rules (ADR-027, ADR-031) produce ranked hypotheses with bounded confidence; TF-IDF cosine similarity finds similar resolved incidents. Stored as recommendations; the timeline notes when the leading hypothesis changes.
 6. **Alerts** (ADR-028), every minute: rules over the same read models or over incidents open and resolve firing episodes; deliveries go to email, webhook or Slack with retries.
 7. **Retention** (ADR-029), hourly: per tenant and data type, in batches.
-8. **Dashboard:** REST with keyset pagination for lists; the web app refreshes live time ranges by polling (no server push in v1).
+   Every scheduled job first takes a lease in `job_leases`, so it runs on one backend instance at a time (ADR-032).
+8. **Deployments** (ADR-031): processing notes each batch's `service.version`; a new version (or a rollback after an hour's absence) becomes a deployment. Pipelines can announce deployments with their integration key. Root-cause analysis checks deployments around the problem's start; charts mark them.
+9. **Dependency map** (ADR-033): on request, spans of the period are aggregated into service-to-service, database, queue and external edges.
+10. **Dashboard:** REST with keyset pagination for lists; the web app refreshes live time ranges by polling (no server push in v1).
 
 ## 4. Tenancy
 

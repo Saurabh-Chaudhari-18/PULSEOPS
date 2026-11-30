@@ -103,7 +103,7 @@ pulseops.example.com {
 
 Then set `PULSEOPS_PUBLIC_URL` and `PULSEOPS_INGEST_PUBLIC_URL` to `https://pulseops.example.com` and run `docker compose up -d` again. If the proxy runs on another host, set `PULSEOPS_BIND_ADDRESS` to the interface it connects to and `PULSEOPS_TRUSTED_PROXY` to its address, so client addresses (rate limits, audit log) come from the proxy's `X-Forwarded-For` and cannot be forged by clients.
 
-For a SaaS installation the same applies, with the provider's load balancer as the proxy; run one backend instance per database until the limitations in KNOWN_ISSUES #32 and #51 (per-instance detection job and rate limits) are addressed.
+For a SaaS installation the same applies, with the provider's load balancer as the proxy. Several backend instances can share one database: background jobs (detection, alerts, retention) take a lease and run on one instance at a time (ADR-032). Rate limits are still counted per instance (KNOWN_ISSUES #51), so with N instances a client can reach up to N times the configured limit.
 
 ## 5. Connecting applications
 

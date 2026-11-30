@@ -64,6 +64,12 @@ Append-only `audit_logs`: registration, email verification, logins and failed lo
 - Target URLs are masked in every API response and in the audit log; delivery errors are stored without response bodies.
 - The ML service is called with a shared secret over the internal network; it has no database access, so it cannot read across tenants even if compromised.
 
+## 6a. Deployments and background jobs
+
+- Pipelines announce deployments with the same integration key as telemetry, through the ingestion security chain (no user session, no cookies); bodies are capped at 16 KiB, and the key's rate limit applies. Recording or deleting a deployment in the web app needs `project.manage` and is audited.
+- Detected versions come only from telemetry already attributed to a service by its key, so one tenant cannot create deployments in another.
+- The `job_leases` table holds only job names, instance names (host name and a random id) and times — no tenant data.
+
 ## 7. Data retention and deletion
 
 Raw telemetry (spans, logs, database calls, events) is kept 7 days, metrics 30 days, and ended anomalies not linked to an incident and resolved alert history 365 days by default; owners and admins can change this per organization, and every change is audited. The hourly cleanup works one tenant at a time in batches. Incidents, their timelines and the anomalies linked to them are never deleted automatically. Deleting an organization marks it deleted and removes everyone's access immediately, but its rows stay in the database until an operator removes them (KNOWN_ISSUES #53).
@@ -89,13 +95,14 @@ Raw telemetry (spans, logs, database calls, events) is kept 7 days, metrics 30 d
 | Payload and rate limits | Ingestion tests (413, batch size, 429 per key, 503 when the queue is full); `ApiLimitsFilterTest` (413 incl. streamed bodies, per-user 429) |
 | Sensitive data | Redaction tests (tokens, JWTs, keys, URL credentials, card numbers, secret-named attributes); webhook URL masking (`WebhookTargetsTest`) |
 | SSRF | `WebhookTargetsTest` (schemes, URL credentials, 10 internal address forms incl. metadata and IPv6 unique-local) |
+| Deployments and dependency map | Journey: deployment announcements need a valid integration key (401 otherwise) and are validated (400); an outsider gets 404 for the organization's deployments, for recording one, and for its dependency map; `verify_migrations.sh` checks deployments are tenant-isolated (cross-tenant writes rejected, reads empty). The dependency map strips credentials and query strings from URL hosts (SQL checked on PostgreSQL 16) |
 | Dependencies | `npm audit` in CI |
 
 **Not yet tested:** an external penetration test, browser-level XSS testing of the web app, and load behaviour under attack (the JMeter plan covers normal load only).
 
 ## 10. Known gaps (tracked in KNOWN_ISSUES.md)
 
-- Rate limits and the detection job are per backend instance; a multi-instance SaaS needs a shared limiter and a job lock (#32, #51).
+- Rate limits are per backend instance; a multi-instance SaaS needs a shared limiter (#51). Background jobs already run on one instance at a time (ADR-032).
 - No email invitations for people without an account yet (#7).
 - Access tokens cannot be revoked before their 15-minute expiry (by design; short TTL) (#9).
 - The ingestion queue is in memory: accepted batches can be lost if the backend crashes (#11, ADR-016).

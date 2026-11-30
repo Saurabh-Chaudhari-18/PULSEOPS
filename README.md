@@ -15,9 +15,11 @@ Everything is free and open source. No paid AI APIs, no hosted dependencies.
 | **Onboarding** | Organizations, projects and services; a setup guide per technology; integration keys shown once, with expiry, rotation and revocation; a service only counts as connected once real telemetry arrives |
 | **Monitoring** | Overview of what needs attention; per-service throughput, error rate, p50/p95/p99 latency, endpoints, JVM runtime; database statements, slow and failed calls, connection pool |
 | **Logs and traces** | Searchable logs with level histogram; trace search and span waterfall; logs ↔ traces ↔ database calls linked |
+| **Dependency map** | Which services call which, and which databases, queues and external APIs they depend on, with call rate, failures and latency per connection |
+| **Deployments** | New versions detected from OpenTelemetry's `service.version`, announced from CI pipelines, or recorded by hand; shown on charts and used in root-cause analysis |
 | **Anomaly detection** | Robust statistics in a small Python service, compared against each service's own recent baseline, with guards against noise |
 | **Incidents** | Related anomalies grouped automatically; lifecycle, comments, timeline and evidence; manual incidents too |
-| **Root cause analysis** | Nine evidence-based rules produce ranked hypotheses with bounded confidence; similar past incidents found by TF-IDF |
+| **Root cause analysis** | Ten evidence-based rules (including "deployed just before the problem") produce ranked hypotheses with bounded confidence; similar past incidents found by TF-IDF |
 | **Alerts** | Threshold rules on services or incidents; email, webhook and Slack delivery with retries and history |
 | **Analytics** | Organization traffic, endpoint ranking, MTTA/MTTR, reliability per service |
 | **Administration** | Roles (owner, admin, member, viewer), audit log, data retention per type |

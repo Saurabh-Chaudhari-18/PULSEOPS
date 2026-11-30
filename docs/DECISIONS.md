@@ -185,3 +185,25 @@ Short, dated records of decisions that shape the system. Newest last.
 
 **Why:** A single origin keeps the refresh cookie `SameSite=Strict` and removes CORS from production; publishing one port on loopback means a fresh install is never accidentally exposed over plain HTTP. Building from source in the images keeps one codebase for SaaS and self-hosted without a registry or paid service. Overwriting forwarded headers closes the rate-limit bypass that appending would allow when traffic arrives through Docker's gateway.
 
+## ADR-031 — Deployments: detected from telemetry, announced by pipelines, used by root-cause analysis (2026-12-01)
+
+**Decision:** A `deployments` table records when each version of a service went live. Versions are detected from OpenTelemetry's standard `service.version` resource attribute during processing; pipelines can announce deployments with the integration key they already use for telemetry (`POST /api/v1/ingest/v1/deployments`); people can record or delete one in the web app. Detection treats a version as newly deployed when it was never seen, or when it reappears after more than an hour's absence while another version is current; both versions reporting during a rolling update is not a deployment. Each instance refreshes `last_seen_at` at most every 5 minutes per version, under a per-service advisory lock. Deployments appear as dashed markers on service charts, and the rule `recent_deployment` (confidence 0.45 within 15 minutes of the problem's start, 0.3 up to an hour before; +0.1 each for more server errors, slower requests and a never-seen error message; −0.1 when nothing measurable changed, −0.1 when traffic also changed sharply) adds a hypothesis with the versions and commit.
+
+**Why:** "What changed?" is the first question in most incidents, and a deployment is its most common answer. Using `service.version` needs no new integration: the Java agent and every OpenTelemetry SDK can report it. The pipeline endpoint covers apps that do not report a version and adds commit ids. The confidence stays moderate because a deployment at the same time is correlation; the steps say to roll back only when impact is serious and to follow the other hypotheses if the rollback does not help.
+
+**Rejected:** inferring deployments from process restarts (restarts happen for many reasons); treating every version change as a deployment (rolling updates would flood the history).
+
+## ADR-032 — Background jobs run on one instance at a time via a lease table (2026-12-01)
+
+**Decision:** Detection, alert evaluation, retention and token cleanup take a row in `job_leases` before each scheduled run (`INSERT … ON CONFLICT DO UPDATE … WHERE expired OR same holder`). The instance that ran a job keeps the lease for 1.5 intervals afterwards, so it stays in charge; another instance takes over once the lease expires. A run that dies holds the lease for at most 10 intervals (10 minutes to 2 hours). Manual and test runs (`runOnce`) are not leased.
+
+**Why:** with several backend instances each job ran everywhere: duplicate notifications, over-counted anomaly occurrences (KNOWN_ISSUES #32). A lease row needs no extra infrastructure and, unlike a session advisory lock, holds no pool connection for the length of a run (the pool is 10 connections by default).
+
+## ADR-033 — Dependency map from spans, measured on the calling side (2026-12-01)
+
+**Decision:** `GET /dependencies` aggregates spans in the requested window (≤ 7 days): CLIENT/PRODUCER spans whose child SERVER/CONSUMER span belongs to another monitored service become service-to-service edges; database CLIENT spans become database edges; other outgoing spans become external or queue edges named by `peer.service`, destination, `server.address` or URL host. Calls are measured on the caller's side (what the caller experienced, including network time). The web app lays nodes out in columns by call depth, with databases and external systems last, and always offers a table view.
+
+**Why:** the spans are already stored; no extra agent configuration is needed. Measuring at the caller keeps the edge comparable for monitored and unmonitored targets alike. Columns by depth read well for the typical acyclic architecture and stay legible with cycles (drawn below), without a heavy graph-layout library.
+
+**Limits:** asynchronous consumers linked to producers only by span links (not parent/child) appear as queue edges, not service edges; very large maps (hundreds of services) need filtering by project or service.
+

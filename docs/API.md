@@ -168,6 +168,28 @@ Connection status: `NOT_CONNECTED` → `WAITING_FOR_DATA` (method chosen) → `C
 
 **Privacy:** attributes whose names indicate secrets (password, token, authorization, cookie, API key, card number, CVV, …) are stored as `[REDACTED]`; bearer tokens, JWTs, PulseOps keys, URL credentials, `password=…` pairs and Luhn-valid card numbers are scrubbed from all text.
 
+## Deployment announcements (integration key) — ADR-031
+
+`POST /api/v1/ingest/v1/deployments` — a CI/CD pipeline records that a version went live. Same key header, service attribution, rate limit and error codes as REST telemetry; body at most 16 KiB.
+
+```json
+{"service": "order-service", "version": "1.4.3", "environment": "production",
+ "commitSha": "a1b2c3d4", "description": "Faster checkout", "deployedAt": "2026-12-01T10:15:00Z"}
+```
+
+| Field | Rules |
+|---|---|
+| `service` | As for telemetry: required with project-wide keys |
+| `version` | Required, 1–128 characters (control characters removed) |
+| `environment` | Optional, ≤ 64 characters |
+| `commitSha` | Optional, 7–64 hexadecimal characters (stored lower-case) |
+| `description` | Optional, ≤ 1000 characters |
+| `deployedAt` | Optional ISO-8601 time within the last 30 days, not in the future; default now |
+
+**201** with the stored deployment (as in the deployment list below, including `previousVersion`) · 400 `VALIDATION_FAILED` · 401/403/404/429 as for telemetry.
+
+Versions are also **detected** without any call: OpenTelemetry's `service.version` resource attribute (plus `deployment.environment.name` / `deployment.environment` and `vcs.ref.head.revision`) is read from every OTLP export. A version counts as a new deployment the first time it is seen, or when it comes back after more than an hour's absence while another version is current (a rollback). Old and new versions reporting side by side during a rolling update create no extra deployments; an announced deployment is confirmed (not duplicated) when its version's telemetry arrives within 24 hours.
+
 ## Telemetry ingestion — OpenTelemetry OTLP/HTTP (integration key)
 
 `POST /otlp/v1/traces`, `POST /otlp/v1/logs`, `POST /otlp/v1/metrics` — the standard OTLP/HTTP paths, so exporters only need `OTEL_EXPORTER_OTLP_ENDPOINT=<ingest-base-url>/otlp`. Same key headers and security chain as REST.
@@ -292,6 +314,25 @@ Under `/api/v1/organizations/{orgId}/analytics`, same `from`/`to`/`step` rules a
 | `GET /endpoints?from&to&projectId&sort&limit` | Endpoints across services with their service, ranked like the service endpoint list (`sort` = requests, errors, error_rate, p95, p99, avg, route; default 10) |
 | `GET /incidents?from&to&step` | Incidents detected in the period: opened, automatic, resolved, active now, by severity; time to acknowledge and to resolve (average and median seconds, with counts); opened/resolved per step; services most involved; anomalies by metric (serious = high/critical); most common leading root-cause hypotheses; alert rules that fired most, with average firing duration |
 | `GET /reliability?from&to&projectId` | Per service: requests, availability (share not answered 5xx; null without traffic), error rate, p95, incidents and anomalies in the period — least available first |
+
+## Deployments (JWT) — ADR-031
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /api/v1/organizations/{orgId}/deployments?serviceId&projectId&from&to&limit` | `telemetry.read` | Newest first; default the last 30 days, at most 400 days; `limit` 1–500 (default 100). Each: `id, serviceId, serviceName, projectId, version, previousVersion, environment, source` (`detected`/`api`/`manual`)`, description, commitSha, deployedAt, lastSeenAt, createdAt` |
+| `POST /api/v1/organizations/{orgId}/services/{serviceId}/deployments` | `project.manage` | Body as the announcement (without `service`); **201**; audited `deployment.recorded` |
+| `DELETE /api/v1/organizations/{orgId}/deployments/{deploymentId}` | `project.manage` | **204**; audited `deployment.deleted`. A detected version still running is recorded again within minutes |
+
+Root-cause analysis checks deployments of each affected service from an hour before the problem began to its end (rule `recent_deployment`); a hypothesis then carries `version`, `previousVersion` and `commitSha`.
+
+## Dependency map (JWT; permission `telemetry.read`) — ADR-033
+
+`GET /api/v1/organizations/{orgId}/dependencies?from&to&projectId&serviceId` — default the last hour, at most 7 days.
+
+- `nodes`: `id` (`service:<uuid>`, `database:<system>/<name>`, `external:<host>`, `messaging:<destination>`), `type` (`SERVICE`, `DATABASE`, `EXTERNAL`, `MESSAGING`), `name`, `serviceId`, `projectId`, `detail` (project name or database system).
+- `edges`: `source`, `target`, `calls`, `callsPerMinute`, `errors`, `errorRate`, `p95Ms`, `avgMs` — measured on the calling side, busiest first.
+- Built from spans: a CLIENT/PRODUCER span whose child SERVER/CONSUMER span belongs to another service is a service call; database CLIENT spans are database calls (named by `db.namespace`/`db.name`); anything else is named by `peer.service`, the messaging destination, `server.address`, the URL host (credentials and query removed) or the span name.
+- With `projectId`: calls of the project's services and calls into them. With `serviceId`: only that service's callers and callees (404 for an unknown service). All live services appear, also without calls, when no filter is given.
 
 ## Retention (JWT) — Phase 17
 
