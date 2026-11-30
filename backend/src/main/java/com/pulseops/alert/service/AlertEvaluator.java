@@ -75,6 +75,8 @@ public class AlertEvaluator {
     private final AlertService alerts;
     private final Clock clock;
     private final PulseOpsProperties props;
+    /** Organizations whose evaluation failed in the latest run; null when the whole run failed. */
+    private final AtomicReference<Set<UUID>> failedOrganizations = new AtomicReference<>(Set.of());
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
 
     public AlertEvaluator(JdbcTemplate jdbc, TransactionTemplate tx, ApiMonitoringService api,
@@ -109,27 +111,53 @@ public class AlertEvaluator {
         Instant end = Instant.ofEpochSecond(Math.floorDiv(now.minus(EXPORT_LAG).getEpochSecond(), 60) * 60);
         int[] counts = new int[4];
         String error = null;
+        Set<UUID> failed = new HashSet<>();
+        boolean runFailed = false;
         try {
             List<UUID> orgs = tx.execute(s -> {
                 jdbc.queryForObject("SELECT set_config('app.discovery', 'on', true)", String.class);
                 return jdbc.queryForList(AlertSql.DISCOVER_ORGS, UUID.class);
             });
             for (UUID org : orgs == null ? List.<UUID>of() : orgs) {
-                TenantContext.callInOrganization(org, () -> {
-                    evaluateOrganization(org, end, counts);
-                    counts[3] += alerts.deliverPending(org);
-                    return null;
-                });
+                try {
+                    TenantContext.callInOrganization(org, () -> {
+                        evaluateOrganization(org, end, counts);
+                        counts[3] += alerts.deliverPending(org);
+                        return null;
+                    });
+                } catch (RuntimeException e) {
+                    // One organization's problem must never stop alerting for the others.
+                    failed.add(org);
+                    log.error("Alert evaluation failed for organization {}", org, e);
+                }
+            }
+            if (!failed.isEmpty()) {
+                error = "Evaluation failed for " + failed.size() + " organization(s)";
             }
         } catch (RuntimeException e) {
-            error = e.getClass().getSimpleName() + ": " + e.getMessage();
+            // Exception class only: messages can carry one tenant's data and this status is shared.
+            error = "Evaluation run failed: " + e.getClass().getSimpleName();
+            runFailed = true;
             log.warn("Alert evaluation failed", e);
         }
         Status previous = status.get();
         Status next = new Status(props.alerts().evaluationEnabled(), now, error == null ? now : previous.lastSuccessAt(),
                 error, counts[0], counts[1], counts[2], counts[3]);
         status.set(next);
+        failedOrganizations.set(runFailed ? null : Set.copyOf(failed));
         return next;
+    }
+
+    /**
+     * What one organization may see: whether evaluation is on, when it ran, and whether the last
+     * run had a problem that concerned it. Platform-wide counts are never included.
+     */
+    public Status statusFor(UUID organizationId) {
+        Status s = status();
+        Set<UUID> failed = failedOrganizations.get();
+        boolean affected = failed == null || failed.contains(organizationId);
+        return new Status(s.enabled(), s.lastRunAt(), affected ? s.lastSuccessAt() : s.lastRunAt(),
+                affected && s.lastError() != null ? "The last run had a problem with your organization's data; the operator's logs have the details" : null, 0, 0, 0, 0);
     }
 
     void evaluateOrganization(UUID org, Instant end, int[] counts) {

@@ -12,6 +12,21 @@ PROJECT_NAME="${PROJECT_NAME:-Shop}"
 SERVICE_NAME="${SERVICE_NAME:-order-service}"
 TOKEN=""
 
+# The demo password is public: refuse anything but this machine unless explicitly allowed.
+host=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname or "")' "$BASE_URL")
+case "$host" in
+  localhost|127.0.0.1|::1) ;;
+  *)
+    if [ "${ALLOW_REMOTE:-}" != "true" ]; then
+      echo "Refusing to create the demo account on '$host': its password is published. Use this only against PulseOps on this machine (or set ALLOW_REMOTE=true and your own DEMO_PASSWORD)." >&2
+      exit 1
+    fi
+    if [ "$PASSWORD" = "pulseops-local-demo-only" ]; then
+      echo "With ALLOW_REMOTE=true, set your own DEMO_PASSWORD: the default one is published." >&2
+      exit 1
+    fi ;;
+esac
+
 # api METHOD PATH [JSON]  -> prints body; exits on HTTP >= 400 unless ALLOW_STATUS matches.
 api() {
   local method=$1 path=$2 body=${3:-} out status

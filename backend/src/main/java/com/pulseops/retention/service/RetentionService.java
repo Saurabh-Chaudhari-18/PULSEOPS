@@ -7,8 +7,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -53,6 +55,8 @@ public class RetentionService {
     private final AuditService audit;
     private final Clock clock;
     private final PulseOpsProperties.Retention settings;
+    /** Organizations whose cleanup failed in the latest run; null when the whole run failed. */
+    private final AtomicReference<Set<UUID>> failedOrganizations = new AtomicReference<>(Set.of());
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
 
     public RetentionService(JdbcTemplate jdbc, TransactionTemplate tx, AuditService audit, Clock clock,
@@ -126,6 +130,19 @@ public class RetentionService {
                 s.deleted());
     }
 
+    /**
+     * What one organization may see: whether cleanup is on, when it ran, and whether the last run
+     * had a problem that concerned it. The number of organizations and rows deleted platform-wide
+     * are never included.
+     */
+    public Status statusFor(UUID organizationId) {
+        Status s = status();
+        Set<UUID> failed = failedOrganizations.get();
+        boolean affected = failed == null || failed.contains(organizationId);
+        return new Status(s.enabled(), s.lastRunAt(), affected ? s.lastSuccessAt() : s.lastRunAt(),
+                affected && s.lastError() != null ? "The last run had a problem with your organization's data; the operator's logs have the details" : null, 0, Map.of());
+    }
+
     @Scheduled(initialDelayString = "${pulseops.retention.interval:1h}", fixedDelayString = "${pulseops.retention.interval:1h}")
     public void scheduledRun() {
         if (settings.enabled()) {
@@ -138,6 +155,8 @@ public class RetentionService {
         Map<String, Long> deleted = new LinkedHashMap<>();
         String error = null;
         int orgCount = 0;
+        Set<UUID> failed = new HashSet<>();
+        boolean runFailed = false;
         try {
             List<UUID> orgs = tx.execute(s -> {
                 jdbc.queryForObject("SELECT set_config('app.discovery', 'on', true)", String.class);
@@ -145,19 +164,31 @@ public class RetentionService {
             });
             for (UUID org : orgs == null ? List.<UUID>of() : orgs) {
                 orgCount++;
-                TenantContext.callInOrganization(org, () -> {
-                    cleanOrganization(org, now, deleted);
-                    return null;
-                });
+                try {
+                    TenantContext.callInOrganization(org, () -> {
+                        cleanOrganization(org, now, deleted);
+                        return null;
+                    });
+                } catch (RuntimeException e) {
+                    // One organization's problem must never stop cleanup for the others.
+                    failed.add(org);
+                    log.error("Retention cleanup failed for organization {}", org, e);
+                }
+            }
+            if (!failed.isEmpty()) {
+                error = "Cleanup failed for " + failed.size() + " organization(s)";
             }
         } catch (RuntimeException e) {
-            error = e.getClass().getSimpleName() + ": " + e.getMessage();
+            // Exception class only: messages can carry one tenant's data and this status is shared.
+            error = "Cleanup run failed: " + e.getClass().getSimpleName();
+            runFailed = true;
             log.warn("Retention cleanup failed", e);
         }
         Status previous = status.get();
         Status next = new Status(settings.enabled(), now, error == null ? now : previous.lastSuccessAt(), error, orgCount,
                 Map.copyOf(deleted));
         status.set(next);
+        failedOrganizations.set(runFailed ? null : Set.copyOf(failed));
         if (error == null && deleted.values().stream().mapToLong(Long::longValue).sum() > 0) {
             log.info("Retention cleanup deleted {}", deleted);
         }

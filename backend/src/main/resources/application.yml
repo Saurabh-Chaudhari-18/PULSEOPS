@@ -26,6 +26,14 @@ spring:
   # SMTP: set SPRING_MAIL_HOST / SPRING_MAIL_PORT / SPRING_MAIL_USERNAME / SPRING_MAIL_PASSWORD
   # directly as environment variables. Deliberately NOT mapped here: an empty
   # spring.mail.host would still activate Spring's mail auto-configuration.
+  # Only transport hardening is set here (it does not switch mail on): verify the mail server's
+  # certificate hostname (CVE-2026-40992) and never let a slow server hang a worker thread.
+  mail:
+    properties:
+      "[mail.smtp.ssl.checkserveridentity]": true
+      "[mail.smtp.connectiontimeout]": 10000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
 
 pulseops:
   # Public base URL of the PulseOps web UI; used to build links in emails.

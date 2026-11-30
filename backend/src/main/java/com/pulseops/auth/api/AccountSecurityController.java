@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import com.pulseops.auth.service.AccountSecurityService;
+import com.pulseops.common.ratelimit.SensitiveActionLimits;
 import com.pulseops.common.security.CurrentUser;
 
 import org.springframework.http.HttpHeaders;
@@ -21,14 +22,18 @@ public class AccountSecurityController {
 
     private final AccountSecurityService accountSecurity;
     private final RefreshCookie refreshCookie;
+    private final SensitiveActionLimits limits;
 
-    public AccountSecurityController(AccountSecurityService accountSecurity, RefreshCookie refreshCookie) {
+    public AccountSecurityController(AccountSecurityService accountSecurity, RefreshCookie refreshCookie,
+                                     SensitiveActionLimits limits) {
         this.accountSecurity = accountSecurity;
         this.refreshCookie = refreshCookie;
+        this.limits = limits;
     }
 
     @PostMapping("/password")
     public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest body) {
+        limits.passwordChange(CurrentUser.id());
         accountSecurity.changePassword(CurrentUser.id(), body.currentPassword(), body.newPassword());
         return signedOut();
     }

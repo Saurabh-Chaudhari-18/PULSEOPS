@@ -24,6 +24,24 @@ class OtlpMappingTest {
     }
 
     @Test
+    void sqlSanitizerSurvivesHugeLiteralsAndInListsAndNeverLeaksCutLiterals() {
+        String bigLiteral = "SELECT * FROM t WHERE x = '" + "a".repeat(200_000) + "'";
+        assertThat((Object) SqlSanitizer.sanitize(bigLiteral)).isEqualTo("SELECT * FROM t WHERE x = ?");
+        String bigIn = "SELECT * FROM t WHERE id IN (" + "1, ".repeat(50_000) + "1)";
+        String hugeList = SqlSanitizer.sanitize(bigIn);
+        assertThat((Object) (hugeList.length() <= 500 && !hugeList.matches(".*\\d.*"))).as("cut, values hidden")
+                .isEqualTo(true);
+        assertThat((Object) SqlSanitizer.sanitize("SELECT * FROM t WHERE id IN (" + "1, ".repeat(1_000) + "1)"))
+                .isEqualTo("SELECT * FROM t WHERE id IN (?)");
+        assertThat((Object) SqlSanitizer.sanitize("INSERT INTO s VALUES ('secret-value-cut-off"))
+                .as("an unterminated literal is hidden").isEqualTo("INSERT INTO s VALUES (?");
+        assertThat((Object) SqlSanitizer.sanitize("DO $$ BEGIN PERFORM pay('4111111111111111')"))
+                .as("an unterminated $$ block is hidden").isEqualTo("DO ?");
+        assertThat((Object) SqlSanitizer.sanitize("SELECT f($$body$$, 'x') FROM t WHERE (a, b) = (1, 'y')"))
+                .isEqualTo("SELECT f(?) FROM t WHERE (a, b) = (?)");
+    }
+
+    @Test
     void sqlSanitizer() {
         assertThat((Object) (SqlSanitizer.sanitize("SELECT * FROM users WHERE email = 'a@b.com' AND id = 42")))
                 .as("sql literals").isEqualTo("SELECT * FROM users WHERE email = ? AND id = ?");

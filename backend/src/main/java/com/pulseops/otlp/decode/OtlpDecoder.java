@@ -120,7 +120,7 @@ public class OtlpDecoder {
             events.add(new SpanRecord.SpanEvent(e.getName(), t == null ? start : t,
                     OtlpAttributes.sanitize(attributes(e.getAttributesList()))));
         }
-        String name = span.getName().isBlank() ? "(unnamed)" : truncate(span.getName(), MAX_NAME);
+        String name = span.getName().isBlank() ? "(unnamed)" : SensitiveDataRedactor.scrub(truncate(span.getName(), MAX_NAME));
         String statusMessage = span.getStatus().getMessage().isBlank() ? null
                 : SensitiveDataRedactor.scrub(truncate(span.getStatus().getMessage(), MAX_STATUS_MESSAGE));
         return new SpanRecord(traceId, spanId, parent, name, kind(span.getKind()), start,

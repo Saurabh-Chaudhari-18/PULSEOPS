@@ -51,7 +51,7 @@ public class AnomalyController {
     @GetMapping("/detection-status")
     @RequiresPermission(Permissions.INCIDENT_READ)
     public AnomalyDetectionJob.Status detectionStatus(@PathVariable UUID orgId, OrgAccess access) {
-        return job.status();
+        return job.statusFor(access.organizationId());
     }
 
     @GetMapping("/{anomalyId}")

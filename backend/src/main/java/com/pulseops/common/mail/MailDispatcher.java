@@ -27,7 +27,19 @@ public class MailDispatcher {
             sender.send(mail);
         } catch (RuntimeException e) {
             // Never log the body: it may contain a one-time token.
-            log.error("Failed to send email '{}' to {}", mail.subject(), mail.to(), e);
+            log.error("Failed to send email '{}' to {}", mail.subject(), maskEmail(mail.to()), e);
         }
+    }
+
+    /** "jo***@example.com": enough to tell recipients apart in logs without storing the address. */
+    static String maskEmail(String email) {
+        if (email == null) {
+            return "unknown";
+        }
+        int at = email.indexOf('@');
+        if (at <= 0) {
+            return "***";
+        }
+        return email.substring(0, Math.min(2, at)) + "***" + email.substring(at);
     }
 }

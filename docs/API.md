@@ -33,6 +33,8 @@ The refresh token is never in a response body: it is set as cookie `pulseops_ref
 | `POST /auth/forgot-password` | `{email}` | **202** always | 429 |
 | `POST /auth/reset-password` | `{token, newPassword}` | 204; **all sessions revoked** | 400 `INVALID_OR_EXPIRED_TOKEN`/`WEAK_PASSWORD` |
 
+Emailed links have the form `{PULSEOPS_APP_BASE_URL}/verify-email#token=…` and `…/reset-password#token=…`: the token is in the URL fragment, which browsers never send to a server, and the web app posts it to the endpoints above. Links with `?token=…` (sent before 2026-12-01) still work.
+
 Password rules: 12+ characters, at most 72 bytes (BCrypt limit — rejected, never truncated), not a common password, not equal to the email, not trivially repetitive.
 
 Rate limits: login 30/5 min per IP and 10/5 min per email · register 10/h per IP · emails (forgot/resend) 10/h per IP and 3/h per email · token submission 20/10 min per IP · refresh 120/5 min per IP.
@@ -43,7 +45,7 @@ Rate limits: login 30/5 min per IP and 10/5 min per email · register 10/h per I
 |---|---|---|
 | `GET /users/me` | — | `{id, email, fullName, status, emailVerifiedAt, lastLoginAt, createdAt}` |
 | `PATCH /users/me` | `{fullName}` | updated user |
-| `POST /users/me/password` | `{currentPassword, newPassword}` | 204 — every session revoked, re-login required |
+| `POST /users/me/password` | `{currentPassword, newPassword}` | 204 — every session revoked, re-login required; 429 `RATE_LIMITED` after 5 attempts in 15 minutes |
 | `POST /users/me/sessions/revoke-all` | — | 204 — "sign out everywhere" |
 
 ## Organizations (bearer)
@@ -65,7 +67,7 @@ Organization view: `{id, name, slug, description, status, myRole, createdAt}`. S
 | Method & path | Permission | Body | Success / errors |
 |---|---|---|---|
 | `GET /organizations/{orgId}/members` | member | — | page of `{memberId, userId, email, fullName, roleId, role, status, joinedAt}` |
-| `POST /organizations/{orgId}/members` | `org.members.manage` | `{email, role}` | **201** `{memberId}`; 404 `USER_NOT_FOUND` (account must exist); 409 `ALREADY_MEMBER`; 403 `OWNER_REQUIRED` |
+| `POST /organizations/{orgId}/members` | `org.members.manage` | `{email, role}` | **201** `{memberId}`; 404 `USER_NOT_FOUND` (account must exist); 409 `ALREADY_MEMBER`; 403 `OWNER_REQUIRED`; 429 `RATE_LIMITED` (30 additions per hour per user) |
 | `PATCH /organizations/{orgId}/members/{memberId}` | `org.members.manage` | `{role}` | 204; 403 `OWNER_REQUIRED`; 409 `LAST_OWNER` |
 | `DELETE /organizations/{orgId}/members/{memberId}` | `org.members.manage` | — | 204; 403 `OWNER_REQUIRED`; 409 `LAST_OWNER` |
 | `POST /organizations/{orgId}/leave` | member | — | 204; 409 `LAST_OWNER` |
@@ -259,7 +261,7 @@ Under `/api/v1/organizations/{orgId}/anomalies`. Produced every minute by the de
 | `GET ?from&to&status&serviceId&minSeverity&cursor&limit` | `incident.read` | Anomalies that were active in the window, newest detection first, keyset-paginated. `status` = `active` (open + linked, default), `open`, `linked`, `resolved`, `dismissed`, `all`; `minSeverity` = low…critical. Each: metric (`request_rate`, `response_latency`, `error_rate`, `db_duration`, `connection_utilization`), scope, type (`spike`/`drop`), severity, observed vs expected, score (robust z), human-readable `reason`, detected/last-seen times, window, occurrences, status, evidence (detector, spread, baseline size, sensitivity) |
 | `GET /{id}` | `incident.read` | One anomaly |
 | `POST /{id}/dismiss` | `incident.manage` | Marks an active anomaly as a false positive (audited `anomaly.dismissed`); 409 `ANOMALY_NOT_ACTIVE` otherwise |
-| `GET /detection-status` | `incident.read` | Job health (no tenant data): enabled, last run/success, last error (e.g. ML service unavailable), services/series evaluated, series not judged with counts per reason (e.g. `insufficient history`), findings |
+| `GET /detection-status` | `incident.read` | Job health for **this organization only**: enabled, last run/success, last error (ML service unavailable, or a generic message when this organization's data could not be processed), this organization's services/series evaluated, series not judged with counts per reason (e.g. `insufficient history`), findings |
 
 ## Incidents (JWT)
 
@@ -297,10 +299,10 @@ Under `/api/v1/organizations/{orgId}/alerts`. Reading needs `incident.read`; cha
 | `POST /rules` (201), `PUT /rules/{id}`, `DELETE /rules/{id}` (204) | Audited `alert_rule.*`. 400 `INVALID_METRIC` / `INVALID_OPERATOR` / `INVALID_THRESHOLD` (e.g. a percentage over 100) / `INVALID_WINDOW` / `INVALID_SEVERITY` / `CHANNEL_NOT_FOUND`, 404 for a service or project of another organization |
 | `GET /channels` | Channels with `target` shown as the email address, or for webhook/Slack only `scheme://host/…` (paths often contain secrets), last delivery time and status, number of rules |
 | `POST /channels` `{name, type: email\|webhook\|slack, target}` (201), `PATCH /channels/{id}` `{name?, target?, enabled?}`, `DELETE /channels/{id}` (204) | Webhook/Slack URLs must be `https://` (plain `http://` only with `PULSEOPS_ALLOW_HTTP_WEBHOOKS=true`); 409 `CHANNEL_NAME_TAKEN` |
-| `POST /channels/{id}/test` | Sends a test message now and returns the delivery record (`status` sent/failed and `error`) |
+| `POST /channels/{id}/test` | Sends a test message now and returns the delivery record (`status` sent/failed and `error`); 429 `RATE_LIMITED` after 10 tests per hour per organization |
 | `GET /events?from&to&state=firing\|resolved\|all&ruleId&serviceId&cursor&limit` | Alert history, newest first with keyset pagination: rule, service or incident, state, severity, observed value, threshold, message, start/last value/resolution times and every delivery (`channelName`, `kind` firing/resolved, `status`, `attempts`, `error`) |
 | `GET /notifications?limit` | The latest deliveries, including tests |
-| `GET /status` | Evaluator health: last run/success, error, rules evaluated, alerts opened/resolved, notifications sent in the last run |
+| `GET /status` | Evaluator health: enabled, last run, last success for this organization, and a generic error only when this organization's rules could not be evaluated. Counts are platform-wide and therefore returned as 0 |
 
 **Delivery** — webhook bodies are JSON: `type` (`alert.firing`, `alert.resolved`, `alert.test`), `subject`, `text`, `rule` {id, name, metric, operator, threshold, windowSeconds, severity}, `service` {id, name}, `incident` {id, title}, `value`, `message`, `startedAt`, `resolvedAt`, `url`; headers `X-PulseOps-Event` and `User-Agent: PulseOps-Alerts/1.0`; redirects are not followed; a 2xx answer counts as delivered. Slack receives `{"text": …}`. Email goes through the configured SMTP server. Failed deliveries are retried on later runs, up to 3 attempts within 24 hours. Before every webhook call the host is resolved and loopback, private, link-local, carrier-grade-NAT and metadata addresses are refused unless `PULSEOPS_ALLOW_PRIVATE_WEBHOOKS=true` (self-hosted only).
 
@@ -343,7 +345,7 @@ Under `/api/v1/organizations/{orgId}/retention`. Reading needs `telemetry.read`;
 | `GET ?usage=true\|false` | Per data type: `dataType`, `label`, effective `retentionDays`, `defaultDays`, `custom`; with `usage=true` also stored `rows` (capped at 1,000,000, `rowsCapped`) and the `oldest` record. Types: `application_logs`, `distributed_traces`, `database_operations`, `telemetry_events` (default `PULSEOPS_RETENTION_RAW_DAYS`, 7), `api_metrics`, `metric_points` (`…_METRICS_DAYS`, 30), `anomalies` (ended and not linked to an incident), `alert_history` (resolved alerts and their deliveries) (`…_INTELLIGENCE_DAYS`, 365) |
 | `PUT /{dataType}` `{retentionDays: 1–3650}` | Sets the organization's period (audited `retention.updated`) |
 | `DELETE /{dataType}` | Back to the default (audited `retention.reset`) |
-| `GET /status` | Cleanup job: last run/success, error, organizations processed, rows deleted per type in the last run |
+| `GET /status` | Cleanup job: enabled, last run, last success for this organization, and a generic error only when this organization's data could not be cleaned. Organization and row counts are platform-wide and therefore returned as 0 / empty |
 
 The cleanup job runs hourly (`PULSEOPS_RETENTION_INTERVAL`), per organization under its tenant context, deleting at most 5,000 rows per statement. Incidents, their timelines and comments, and anomalies linked to incidents are never deleted by retention.
 

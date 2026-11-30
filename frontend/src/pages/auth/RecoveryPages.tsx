@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, CircularProgress, Link, TextField, Typography } from '@mui/material';
 import { errorMessage } from '../../api/client';
 import { authApi } from '../../api/endpoints';
 import { PasswordField } from '../../components/PasswordField';
 import { AuthLayout } from '../../layout/AuthLayout';
 import { passwordProblem } from '../../lib/format';
+import { forgetLinkToken, readLinkToken } from '../../lib/linkToken';
 import { useFormError } from '../../lib/useFormError';
 
 export function ForgotPasswordPage() {
@@ -74,8 +75,9 @@ export function ForgotPasswordPage() {
 }
 
 export function ResetPasswordPage() {
-  const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  // Read once on first render, then take the token out of the address bar.
+  const [token] = useState(() => readLinkToken(window.location));
+  useEffect(() => forgetLinkToken(), []);
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,14 +140,14 @@ export function ResetPasswordPage() {
 }
 
 export function VerifyEmailPage() {
-  const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const [token] = useState(() => readLinkToken(window.location));
   const [state, setState] = useState<'working' | 'done' | 'failed'>(token ? 'working' : 'failed');
   const [message, setMessage] = useState('This verification link is missing its token.');
   const started = useRef(false);
 
   useEffect(() => {
     // Tokens are single-use: guard against React's double-invoked effects in development.
+    forgetLinkToken();
     if (!token || started.current) return;
     started.current = true;
     authApi

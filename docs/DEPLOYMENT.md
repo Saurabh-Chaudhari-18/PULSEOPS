@@ -103,6 +103,8 @@ pulseops.example.com {
 
 Then set `PULSEOPS_PUBLIC_URL` and `PULSEOPS_INGEST_PUBLIC_URL` to `https://pulseops.example.com` and run `docker compose up -d` again. If the proxy runs on another host, set `PULSEOPS_BIND_ADDRESS` to the interface it connects to and `PULSEOPS_TRUSTED_PROXY` to its address, so client addresses (rate limits, audit log) come from the proxy's `X-Forwarded-For` and cannot be forged by clients.
 
+The web container sends `Strict-Transport-Security` (one year). Browsers honour it only over HTTPS, so `http://localhost:8088` is unaffected; once a domain is served over HTTPS, browsers will refuse plain HTTP for it for a year — serve that domain only over HTTPS from then on.
+
 For a SaaS installation the same applies, with the provider's load balancer as the proxy. Several backend instances can share one database: background jobs (detection, alerts, retention) take a lease and run on one instance at a time (ADR-032). Rate limits are still counted per instance (KNOWN_ISSUES #51), so with N instances a client can reach up to N times the configured limit.
 
 ## 5. Connecting applications
@@ -183,4 +185,7 @@ docker compose down -v              # remove containers AND the database volume 
 - [ ] Only the `web` port reachable from outside; PostgreSQL not published
 - [ ] Nightly encrypted backups, restore tested
 - [ ] Email verification on with working SMTP for multi-user or SaaS installs
-- [ ] Images rebuilt regularly for base-image security updates (`docker compose build --pull`)
+- [ ] Images rebuilt regularly for base-image security updates (`docker compose build --pull`); the web image follows nginx's maintained `stable` line
+- [ ] Outbound traffic from the backend to private and metadata addresses blocked at the firewall (defence against DNS rebinding of webhook targets, KNOWN_ISSUES #49)
+- [ ] Never run `dev-bootstrap` against a shared installation: its demo password is public (the script refuses non-local addresses unless forced)
+- [ ] Backend on a supported Spring Boot line (3.5.16 is the last open-source 3.5 release, KNOWN_ISSUES #61)

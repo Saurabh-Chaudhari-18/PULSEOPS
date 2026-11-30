@@ -61,6 +61,8 @@ public class AnomalyDetectionJob {
     private final Clock clock;
     private final PulseOpsProperties.Ml settings;
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
+    /** Each organization's figures from the latest run; only ever shown to that organization. */
+    private final AtomicReference<Map<UUID, Status>> byOrganization = new AtomicReference<>(Map.of());
 
     public AnomalyDetectionJob(JdbcTemplate jdbc, TransactionTemplate tx, MlClient ml, IncidentCorrelator correlator,
                                RcaService rca, ObjectMapper objectMapper, Clock clock, PulseOpsProperties props,
@@ -77,7 +79,9 @@ public class AnomalyDetectionJob {
     }
 
     /**
-     * Outcome of the latest run; contains no tenant data. {@code skipReasons} counts series the
+     * Outcome of the latest run. The platform-wide instance (from {@link #runOnce}) is for logs and
+     * tests only; organizations see {@link #statusFor} — their own figures, never other tenants'
+     * (security audit 2026-12-01). {@code skipReasons} counts series the
      * ML service declined to judge, by reason (e.g. "insufficient history"), so "no findings"
      * can be told apart from "nothing could be judged yet".
      */
@@ -120,20 +124,41 @@ public class AnomalyDetectionJob {
         int found = 0;
         int incidents = 0;
         Map<String, Integer> skips = new TreeMap<>();
+        Map<UUID, Status> perOrg = new HashMap<>();
         String error = null;
         try {
             Map<UUID, List<UUID>> byOrg = discover(asOf.minus(ACTIVE_WITHIN));
+            int failedOrganizations = 0;
             for (Map.Entry<UUID, List<UUID>> org : byOrg.entrySet()) {
-                int[] counts = TenantContext.callInOrganization(org.getKey(), () -> {
-                    int[] detected = processOrganization(org.getKey(), org.getValue(), from, end, now, skips);
-                    IncidentCorrelator.Result correlated = correlator.correlate(org.getKey());
-                    analyseIncidents(org.getKey());
-                    return new int[]{detected[0], detected[1], correlated.incidentsCreated()};
-                });
-                services += org.getValue().size();
-                series += counts[0];
-                found += counts[1];
-                incidents += counts[2];
+                Map<String, Integer> orgSkips = new TreeMap<>();
+                try {
+                    int[] counts = TenantContext.callInOrganization(org.getKey(), () -> {
+                        int[] detected = processOrganization(org.getKey(), org.getValue(), from, end, now, orgSkips);
+                        IncidentCorrelator.Result correlated = correlator.correlate(org.getKey());
+                        analyseIncidents(org.getKey());
+                        return new int[]{detected[0], detected[1], correlated.incidentsCreated()};
+                    });
+                    services += org.getValue().size();
+                    series += counts[0];
+                    found += counts[1];
+                    incidents += counts[2];
+                    orgSkips.forEach((k, v) -> skips.merge(k, v, Integer::sum));
+                    perOrg.put(org.getKey(), new Status(settings.detectionEnabled(), now, now, null,
+                            org.getValue().size(), counts[0], orgSkips.values().stream().mapToInt(Integer::intValue).sum(),
+                            Map.copyOf(orgSkips), counts[1], counts[2]));
+                } catch (RestClientException e) {
+                    throw e;                         // the ML service is down: nothing can be judged
+                } catch (RuntimeException e) {
+                    // One organization's problem must never stop detection for the others.
+                    failedOrganizations++;
+                    log.error("Anomaly detection failed for organization {}", org.getKey(), e);
+                    perOrg.put(org.getKey(), new Status(settings.detectionEnabled(), now, null,
+                            "Detection failed for this organization; the operator's logs have the details", 0, 0, 0,
+                            Map.of(), 0, 0));
+                }
+            }
+            if (failedOrganizations > 0) {
+                error = "Detection failed for " + failedOrganizations + " organization(s)";
             }
         } catch (RestClientException e) {
             error = "ML service unavailable: " + e.getMessage();
@@ -147,7 +172,33 @@ public class AnomalyDetectionJob {
         Status next = new Status(settings.detectionEnabled(), now, error == null ? now : previous.lastSuccessAt(),
                 error, services, series, skipped, Map.copyOf(skips), found, incidents);
         status.set(next);
+        byOrganization.set(Map.copyOf(perOrg));
         return next;
+    }
+
+    /**
+     * What one organization may see: run times, the ML-service state (no tenant data) and its own
+     * figures. Other organizations' counts and errors are never included.
+     */
+    public Status statusFor(UUID organizationId) {
+        Status global = status();
+        Status own = byOrganization.get().get(organizationId);
+        boolean mlProblem = global.lastError() != null && global.lastError().startsWith("ML service unavailable");
+        String error = mlProblem ? global.lastError() : own == null ? null : own.lastError();
+        Instant lastSuccess;
+        if (mlProblem) {
+            lastSuccess = global.lastSuccessAt();
+        } else if (own == null) {
+            lastSuccess = global.lastRunAt();       // nothing of this organization's to evaluate: a clean run
+        } else {
+            lastSuccess = own.lastSuccessAt();      // null when this organization's evaluation failed
+        }
+        if (own == null) {
+            return new Status(global.enabled(), global.lastRunAt(), lastSuccess, error, 0, 0, 0, Map.of(), 0, 0);
+        }
+        return new Status(global.enabled(), global.lastRunAt(), lastSuccess, error, own.servicesEvaluated(),
+                own.seriesEvaluated(), own.seriesSkipped(), own.skipReasons(), own.anomaliesFound(),
+                own.incidentsCreated());
     }
 
     /** Exclusive end of the newest complete minute whose telemetry has had time to arrive. */
@@ -160,7 +211,8 @@ public class AnomalyDetectionJob {
     private void analyseIncidents(UUID orgId) {
         try {
             rca.refreshStale(orgId);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | StackOverflowError e) {
+            // Pure computation over this organization's data: contain even a stack overflow here.
             log.warn("Root-cause analysis for organization {} failed: {}", orgId, e.toString());
         }
     }

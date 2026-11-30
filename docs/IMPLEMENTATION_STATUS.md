@@ -399,3 +399,13 @@ Phases 14–19 and frontend parts 2a/2b move to COMPLETED only when steps 1–4 
 - Frontend: **real** `tsc -b` against the PC's installed React/MUI/Recharts/TanStack types (in the PC's Linux workspace, on a scratch clone): no errors. 21 logic tests pass (5 new for the map layout).
 
 **Not yet done:** the backend suite in IntelliJ (expect about 300 tests), `npm test` on the PC, and a live check: restart the sample app with `-Version 1.1.0`, watch the deployment appear and the dependency map fill.
+
+## Security audit — CODE COMPLETE, awaiting PC test run (2026-12-01)
+
+Full audit of the system (every endpoint, row-level security on every table, authentication, roles, ingestion, outbound notifications, logs, web app, ML service, Docker, repository, dependencies). Report: [SECURITY_AUDIT.md](SECURITY_AUDIT.md). 14 problems fixed (2 high, 6 medium, 6 low); no path found for one organization to read another's telemetry, incidents, settings or members.
+
+**Fixed:** job status endpoints scoped to the caller's organization (they exposed platform-wide counts and other tenants' error messages); per-organization error boundaries in detection, alerts and retention; linear-time SQL sanitiser, log fingerprints and URL-credential redaction (crafted text crashed or slowed processing); wider secret redaction (prefixed names, JSON, span and event names); one-time tokens moved to the URL fragment; Spring Boot 3.5.6 → 3.5.16 with mail host-name checks and timeouts; limits on password change, member addition and test notifications; mail header injection and email addresses in logs; nginx `stable` and HSTS; `dev-bootstrap` refuses remote servers.
+
+**Tests executed (cloud):** offline Java check (no errors); JDK unit tests `SensitiveActionLimitsTest` (3), `SensitiveDataRedactorTest` (15 cases), `LogFingerprintsTest` (3), `MailHygieneTest`, the new `OtlpMappingTest` case — all pass; crafted 16 KB inputs now 1–51 ms (were up to ~1 s or a crash); frontend logic tests 24/24 incl. `linkToken.test.ts`; `dev-bootstrap` refuses a remote URL.
+
+**Not yet done:** Maven reload (Spring Boot 3.5.16) and the full backend suite in IntelliJ; `npm test` on the PC; Docker image rebuild. Open decisions are listed at the end of SECURITY_AUDIT.md (KNOWN_ISSUES #61–66).

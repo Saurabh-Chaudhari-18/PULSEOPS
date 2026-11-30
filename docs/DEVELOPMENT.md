@@ -168,7 +168,9 @@ Modern browsers and recent curl versions treat `http://localhost` as a secure co
 `examples/order-service/README.md` walks through starting the backend against a local
 database, creating a demo service and key (`scripts/dev-bootstrap.ps1`), and running the
 sample service with the OpenTelemetry Java agent so PulseOps receives real traces, logs
-and metrics.
+and metrics. The bootstrap script creates `demo@example.com` with a published password, so it
+refuses any address other than `localhost`/`127.0.0.1` unless you pass `-AllowRemote`
+(`ALLOW_REMOTE=true` for the `.sh` version) **and** a different password.
 
 ## Running the ML service and anomaly detection
 

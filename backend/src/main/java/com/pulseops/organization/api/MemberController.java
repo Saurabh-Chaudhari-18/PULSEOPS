@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import com.pulseops.common.ratelimit.SensitiveActionLimits;
 import com.pulseops.common.tenancy.OrgAccess;
 import com.pulseops.common.tenancy.Permissions;
 import com.pulseops.common.tenancy.RequiresPermission;
@@ -32,9 +33,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberController {
 
     private final MemberService memberService;
+    private final SensitiveActionLimits limits;
 
-    public MemberController(MemberService memberService) {
+    public MemberController(MemberService memberService, SensitiveActionLimits limits) {
         this.memberService = memberService;
+        this.limits = limits;
     }
 
     /** Any member can see the team. */
@@ -49,6 +52,7 @@ public class MemberController {
     @RequiresPermission(Permissions.ORG_MEMBERS_MANAGE)
     public ResponseEntity<MemberCreated> add(@PathVariable UUID orgId, OrgAccess access,
                                              @Valid @RequestBody AddMemberRequest body) {
+        limits.memberAddition(access.userId());
         UUID memberId = memberService.add(access, body.email(), body.role());
         return ResponseEntity.status(HttpStatus.CREATED).body(new MemberCreated(memberId));
     }

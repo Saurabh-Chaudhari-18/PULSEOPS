@@ -19,8 +19,13 @@ public class SmtpMailSender implements MailSenderPort {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(mail.to());
-        message.setSubject(mail.subject());
+        // Subjects carry names people typed (rules, incidents): never let a line break reach a header.
+        message.setSubject(singleLine(mail.subject()));
         message.setText(mail.body());
         javaMailSender.send(message);
+    }
+
+    static String singleLine(String subject) {
+        return subject == null ? "" : subject.replaceAll("[\\p{Cntrl}\\u2028\\u2029]+", " ").trim();
     }
 }

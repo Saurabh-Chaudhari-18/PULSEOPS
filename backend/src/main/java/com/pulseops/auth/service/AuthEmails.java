@@ -22,7 +22,7 @@ public class AuthEmails {
 
                 Confirm your email address to activate your PulseOps account:
 
-                %s/verify-email?token=%s
+                %s/verify-email#token=%s
 
                 This link expires soon and can be used once. If you did not create an account,
                 you can ignore this email.
@@ -46,7 +46,7 @@ public class AuthEmails {
 
                 Use this link to choose a new password:
 
-                %s/reset-password?token=%s
+                %s/reset-password#token=%s
 
                 The link expires soon and can be used once. Resetting signs you out of all
                 sessions. If you did not request this, you can ignore this email.

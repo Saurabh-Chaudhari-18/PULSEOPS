@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -51,6 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class IncidentService {
 
+    static final String NO_CONTROL = "^[^\\p{Cntrl}]+$";
+
     public static final int DEFAULT_LIMIT = 50;
     public static final int MAX_LIMIT = 200;
     static final Duration EVIDENCE_LEAD = Duration.ofMinutes(5);
@@ -75,7 +78,8 @@ public class IncidentService {
     }
 
     public record CreateRequest(@NotNull UUID projectId, UUID serviceId,
-                                @NotBlank @Size(min = 3, max = 300) String title,
+                                @NotBlank @Size(min = 3, max = 300) @Pattern(regexp = NO_CONTROL, message = "must not contain control characters")
+                                String title,
                                 @Size(max = 5000) String summary,
                                 @NotBlank String severity) {
     }
@@ -84,7 +88,8 @@ public class IncidentService {
      * Partial update: absent fields are unchanged; {@code unassign=true} clears the assignee.
      */
     public record UpdateRequest(String status, String severity, UUID assigneeId, Boolean unassign,
-                                @Size(min = 3, max = 300) String title, @Size(max = 5000) String summary,
+                                @Size(min = 3, max = 300) @Pattern(regexp = NO_CONTROL, message = "must not contain control characters")
+                                String title, @Size(max = 5000) String summary,
                                 @Size(max = 5000) String resolutionNotes) {
     }
 

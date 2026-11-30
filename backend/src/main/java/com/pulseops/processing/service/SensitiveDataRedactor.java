@@ -32,10 +32,22 @@ public final class SensitiveDataRedactor {
     private static final Pattern BEARER = Pattern.compile("(?i)\\b(bearer|basic)\\s+[A-Za-z0-9._~+/=-]{8,}");
     private static final Pattern JWT = Pattern.compile("\\beyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}");
     private static final Pattern PULSEOPS_KEY = Pattern.compile("\\bpo_[A-Za-z0-9_-]{43}");
-    private static final Pattern URL_CREDENTIALS = Pattern.compile("(?i)([a-z][a-z0-9+.-]*://)[^/\\s:@]+:[^/\\s@]+@");
+    /**
+     * {@code scheme://user:password@}. The scheme may only start where a word starts and is at
+     * most 32 characters, so long runs of letters cannot make the search quadratic.
+     */
+    private static final Pattern URL_CREDENTIALS =
+            Pattern.compile("(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}://)[^/\\s:@]+:[^/\\s@]+@");
     private static final Pattern CARD_CANDIDATE = Pattern.compile("\\b(?:\\d[ -]?){12,18}\\d\\b");
+    /**
+     * {@code name=value}, {@code name: value} and JSON {@code "name":"value"} pairs whose name ends
+     * in a secret word, including prefixed names such as {@code access_token}, {@code client_secret}
+     * or {@code X-Amz-Signature}. The name and separator are kept; the value is replaced.
+     */
     private static final Pattern KEY_VALUE_SECRET = Pattern.compile(
-            "(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\\s*[=:]\\s*[^\\s&,;\"']+");
+            "(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]{0,40}?(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key"
+                    + "|access[_-]?key|private[_-]?key|signature|credential|session[_-]?id))"
+                    + "(\"?'?\\s*[=:]\\s*\"?'?)[^\\s&,;\"'}]+");
 
     private SensitiveDataRedactor() {
     }
@@ -65,7 +77,7 @@ public final class SensitiveDataRedactor {
         out = JWT.matcher(out).replaceAll(REDACTED);
         out = BEARER.matcher(out).replaceAll("$1 " + REDACTED);
         out = URL_CREDENTIALS.matcher(out).replaceAll("$1" + REDACTED + "@");
-        out = KEY_VALUE_SECRET.matcher(out).replaceAll("$1=" + REDACTED);
+        out = KEY_VALUE_SECRET.matcher(out).replaceAll("$1$2" + REDACTED);
         return maskCards(out);
     }
 

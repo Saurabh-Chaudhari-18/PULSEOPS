@@ -131,7 +131,8 @@ public class EventNormalizer {
         if (type == null || name == null || occurredAt == null) {
             return null;
         }
-        return new TelemetryEvent(type, name, occurredAt, attributes, http, metric, failure, traceId, spanId);
+        return new TelemetryEvent(type, SensitiveDataRedactor.scrub(name), occurredAt, attributes, http, metric, failure,
+                traceId, spanId);
     }
 
     /** HTTP details for performance events; null for non-HTTP measurements (no route/path). */

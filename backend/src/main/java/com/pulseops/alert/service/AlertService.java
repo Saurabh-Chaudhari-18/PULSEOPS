@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -39,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AlertService {
 
+    static final String NO_CONTROL = "^[^\\p{Cntrl}]+$";
+
     private static final Logger log = LoggerFactory.getLogger(AlertService.class);
     public static final int MAX_LIMIT = 200;
     static final List<String> SEVERITIES = List.of("critical", "high", "medium", "low");
@@ -54,7 +57,8 @@ public class AlertService {
                            Instant createdAt, Instant updatedAt) {
     }
 
-    public record RuleRequest(@NotBlank @Size(min = 2, max = 160) String name, @Size(max = 1000) String description,
+    public record RuleRequest(@NotBlank @Size(min = 2, max = 160) @Pattern(regexp = NO_CONTROL, message = "must not contain control characters")
+                                String name, @Size(max = 1000) String description,
                               @NotBlank String metric, String operator, Double threshold, Integer windowSeconds,
                               @NotBlank String severity, Boolean enabled, Integer minRequests, Boolean notifyOnResolve,
                               UUID projectId, UUID serviceId, List<UUID> channelIds) {
@@ -64,7 +68,8 @@ public class AlertService {
                               Instant lastDeliveryAt, String lastDeliveryStatus, long rules, Instant createdAt) {
     }
 
-    public record ChannelRequest(@Size(min = 2, max = 120) String name, String type, @Size(max = 2000) String target,
+    public record ChannelRequest(@Size(min = 2, max = 120) @Pattern(regexp = NO_CONTROL, message = "must not contain control characters")
+                                String name, String type, @Size(max = 2000) String target,
                                  Boolean enabled) {
     }
 

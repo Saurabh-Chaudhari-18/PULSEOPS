@@ -20,9 +20,19 @@ param(
     [string]$Password = "pulseops-local-demo-only",
     [string]$OrgName = "PulseOps Demo",
     [string]$ProjectName = "Shop",
-    [string]$ServiceName = "order-service"
+    [string]$ServiceName = "order-service",
+    # The demo password is public: refuse anything but this machine unless explicitly allowed.
+    [switch]$AllowRemote
 )
 $ErrorActionPreference = "Stop"
+
+$targetHost = ([Uri]$BaseUrl).Host
+if (-not $AllowRemote -and @("localhost", "127.0.0.1", "::1", "[::1]") -notcontains $targetHost) {
+    throw "Refusing to create the demo account on '$targetHost': its password is published. Use this script only against PulseOps on this machine (or pass -AllowRemote with your own -Password)."
+}
+if ($AllowRemote -and $Password -eq "pulseops-local-demo-only") {
+    throw "With -AllowRemote, choose your own -Password: the default one is published in the documentation."
+}
 
 function Find-ByName($Items, [string]$Name) {
     foreach ($item in $Items) { if ($item.name -eq $Name) { return $item } }

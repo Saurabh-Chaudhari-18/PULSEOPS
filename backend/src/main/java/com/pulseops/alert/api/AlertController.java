@@ -14,6 +14,7 @@ import com.pulseops.alert.service.AlertService.EventPage;
 import com.pulseops.alert.service.AlertService.NotificationView;
 import com.pulseops.alert.service.AlertService.RuleRequest;
 import com.pulseops.alert.service.AlertService.RuleView;
+import com.pulseops.common.ratelimit.SensitiveActionLimits;
 import com.pulseops.common.tenancy.OrgAccess;
 import com.pulseops.common.tenancy.Permissions;
 import com.pulseops.common.tenancy.RequiresPermission;
@@ -40,11 +41,13 @@ public class AlertController {
     private final AlertService alerts;
     private final AlertEvaluator evaluator;
     private final Clock clock;
+    private final SensitiveActionLimits limits;
 
-    public AlertController(AlertService alerts, AlertEvaluator evaluator, Clock clock) {
+    public AlertController(AlertService alerts, AlertEvaluator evaluator, Clock clock, SensitiveActionLimits limits) {
         this.alerts = alerts;
         this.evaluator = evaluator;
         this.clock = clock;
+        this.limits = limits;
     }
 
     @GetMapping("/rules")
@@ -112,6 +115,7 @@ public class AlertController {
     @PostMapping("/channels/{channelId}/test")
     @RequiresPermission(Permissions.ALERT_MANAGE)
     public NotificationView test(@PathVariable UUID orgId, @PathVariable UUID channelId, OrgAccess access) {
+        limits.testNotification(access.organizationId());
         return alerts.testChannel(access, channelId);
     }
 
@@ -139,6 +143,6 @@ public class AlertController {
     @GetMapping("/status")
     @RequiresPermission(Permissions.INCIDENT_READ)
     public AlertEvaluator.Status status(@PathVariable UUID orgId, OrgAccess access) {
-        return evaluator.status();
+        return evaluator.statusFor(access.organizationId());
     }
 }

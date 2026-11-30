@@ -21,4 +21,12 @@ class LogFingerprintsTest {
         assertThat(LogFingerprints.of("first line\n\tat com.example.Stack")).isEqualTo("first line");
         assertThat(LogFingerprints.of(null)).isEqualTo("");
     }
+
+    @Test
+    void hugeCraftedLinesNeitherCrashNorSlowDown() {
+        String dotted = "v" + "1.".repeat(8_000) + "1";
+        String timed = "x " + "1:2,".repeat(5_000);
+        assertThat(LogFingerprints.of(dotted).length() <= LogFingerprints.MAX_LENGTH).isEqualTo(true);
+        assertThat(LogFingerprints.of(timed).length() <= LogFingerprints.MAX_LENGTH).isEqualTo(true);
+    }
 }

@@ -13,9 +13,12 @@ public final class LogFingerprints {
             "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b");
     private static final Pattern HEX = Pattern.compile("\\b(0x)?[0-9a-fA-F]{12,}\\b");
     private static final Pattern QUOTED = Pattern.compile("'[^']*'|\"[^\"]*\"");
-    private static final Pattern NUMBER = Pattern.compile("\\b\\d+([.,:]\\d+)*\\b");
+    /** 42, 3.14, 1,000, 10:15:30 — one character class, so no per-repetition recursion. */
+    private static final Pattern NUMBER = Pattern.compile("\\b\\d[\\d.,:]*\\b");
     private static final Pattern SPACES = Pattern.compile("\\s+");
     static final int MAX_LENGTH = 160;
+    /** Only the start of a line decides its shape; capping it keeps fingerprinting cheap on any input. */
+    static final int MAX_INPUT = 1_000;
 
     private LogFingerprints() {
     }
@@ -25,6 +28,9 @@ public final class LogFingerprints {
             return "";
         }
         String first = message.lines().findFirst().orElse("");
+        if (first.length() > MAX_INPUT) {
+            first = first.substring(0, MAX_INPUT);
+        }
         String s = UUID_LIKE.matcher(first).replaceAll("<id>");
         s = HEX.matcher(s).replaceAll("<id>");
         s = QUOTED.matcher(s).replaceAll("<value>");

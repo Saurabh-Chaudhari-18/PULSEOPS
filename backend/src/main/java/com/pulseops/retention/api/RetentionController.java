@@ -57,6 +57,6 @@ public class RetentionController {
     @GetMapping("/status")
     @RequiresPermission(Permissions.TELEMETRY_READ)
     public Status status(@PathVariable UUID orgId, OrgAccess access) {
-        return retention.status();
+        return retention.statusFor(access.organizationId());
     }
 }

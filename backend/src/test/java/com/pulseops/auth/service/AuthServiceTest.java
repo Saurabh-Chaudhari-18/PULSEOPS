@@ -127,7 +127,7 @@ class AuthServiceTest {
                 && u.getPasswordHash().equals("bcrypt-hash")
                 && u.getFullName().equals("New User")));
         verify(mail).dispatch(argThat(m -> m.to().equals("new@acme.test")
-                && m.body().contains("https://app.pulseops.test/verify-email?token=tok123")));
+                && m.body().contains("https://app.pulseops.test/verify-email#token=tok123")));
     }
 
     @Test
