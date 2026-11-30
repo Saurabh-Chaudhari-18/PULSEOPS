@@ -2,7 +2,7 @@
 
 Statuses: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `COMPLETED`
 
-Last updated: 2026-11-29 (Phases 14–19 and the full frontend written; PC test runs pending where noted)
+Last updated: 2026-11-30 (PC validation passed for phases 14–17 and every screen)
 
 ## Phase Overview
 
@@ -22,13 +22,13 @@ Last updated: 2026-11-29 (Phases 14–19 and the full frontend written; PC test 
 | 11 | Logs and Distributed Traces | COMPLETED |
 | 12 | Python ML Service and Anomaly Detection | COMPLETED |
 | 13 | Incident Correlation | COMPLETED |
-| 14 | Root Cause Analysis and Recommendations | CODE COMPLETE — PC test run pending |
-| 15 | Alerts and Notifications | CODE COMPLETE — PC test run pending |
-| 16 | Analytics Dashboard | CODE COMPLETE — PC test run pending |
-| 17 | Security and Performance Hardening | CODE COMPLETE — PC test run pending |
-| 18 | SaaS and Self-Hosted Deployment | CODE COMPLETE — Docker build not yet run |
-| 19 | Documentation and Final Product Validation | IN PROGRESS — documentation done; final PC validation pending |
-| FE | Frontend (all screens) | CODE COMPLETE — PC typecheck and click-through pending |
+| 14 | Root Cause Analysis and Recommendations | COMPLETED |
+| 15 | Alerts and Notifications | COMPLETED |
+| 16 | Analytics Dashboard | COMPLETED |
+| 17 | Security and Performance Hardening | COMPLETED (load test not yet measured — #52) |
+| 18 | SaaS and Self-Hosted Deployment | IN PROGRESS — Docker images not yet built (#54) |
+| 19 | Documentation and Final Product Validation | IN PROGRESS — PC validation steps 1–4 passed; Docker, load test, CI pending |
+| FE | Frontend (all screens) | COMPLETED |
 
 ---
 
@@ -371,3 +371,15 @@ Last updated: 2026-11-29 (Phases 14–19 and the full frontend written; PC test 
 | 7 | Push to GitHub | CI workflow green |
 
 Phases 14–19 and frontend parts 2a/2b move to COMPLETED only when steps 1–4 pass; Definition of Done items 20 and 22 need steps 5 and 6.
+
+## Final validation — PC results (2026-11-30)
+
+| Step | Result |
+|---|---|
+| 1. Backend tests (IntelliJ, real PostgreSQL 16 via `PULSEOPS_TEST_DB_*`) | **288 / 288 passed**, none skipped (incl. tenant isolation and full journey steps 1–13) |
+| 2. ML service tests | **31 passed** |
+| 3. Frontend `npm run typecheck` / `npm test` | **No type errors; 16 / 16 passed**; `npm audit`: 0 vulnerabilities |
+| 4. Live click-through with the sample order service and the `slow-db` fault | **Passed** (reported by the developer): every screen shows data; anomaly → incident → root cause → alert worked. Along the way, a mistyped ML secret was clearly reported on the Anomalies screen ("401 … invalid or missing X-PulseOps-ML-Secret") |
+| 5. Docker Compose stack | Not yet run (#54) |
+| 6. JMeter load test | Not yet run (#52) |
+| 7. CI on GitHub | Not yet checked (#56) |
