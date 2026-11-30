@@ -125,6 +125,22 @@ class TelemetryProcessorTest {
     }
 
     @Test
+    void aVersionTrackingFailureDoesNotCostTheBatch() {
+        doThrow(new IllegalStateException("deployments table locked")).when(deployments)
+                .observe(any(), any(), any(), any(), any());
+        IngestBatch batch = new IngestBatch(UUID.randomUUID(), orgId, UUID.randomUUID(), serviceId, UUID.randomUUID(),
+                IntegrationType.JAVA_AGENT, now, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                new ServiceRelease("2.0.0", null, null));
+
+        processor.process(batch);
+
+        verify(store).saveSpans(batch);
+        verify(reception).recordReceived(orgId, serviceId, IntegrationType.JAVA_AGENT, now);
+        assertThat(processor.stats().processed()).isEqualTo(1);
+        assertThat(processor.stats().failed()).isEqualTo(0);
+    }
+
+    @Test
     void batchesWithoutAVersionDoNotTouchDeployments() {
         processor.process(batch(List.of()));
 

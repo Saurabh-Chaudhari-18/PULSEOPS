@@ -84,20 +84,34 @@ public class TelemetryProcessor implements SmartLifecycle {
                 store.saveLogs(batch);
                 store.saveDbOperations(batch);
                 store.mergeMetricPoints(batch);
-                if (batch.release() != null) {
-                    deployments.observe(batch.organizationId(), batch.projectId(), batch.serviceId(), batch.release(),
-                            batch.receivedAt());
-                }
                 reception.recordReceived(batch.organizationId(), batch.serviceId(), batch.source(),
                         batch.receivedAt());
             });
             processed.incrementAndGet();
+            observeRelease(batch);
         } catch (RuntimeException e) {
             failed.incrementAndGet();
             log.error("Failed to process telemetry batch {} ({} items) for service {}", batch.batchId(),
                     batch.size(), batch.serviceId(), e);
         } finally {
             TenantContext.clear();
+        }
+    }
+
+    /**
+     * Version tracking (ADR-031) runs in its own short transaction after the telemetry is stored,
+     * so a problem there can never cost the batch its telemetry.
+     */
+    private void observeRelease(IngestBatch batch) {
+        if (batch.release() == null) {
+            return;
+        }
+        try {
+            tx.executeWithoutResult(status -> deployments.observe(batch.organizationId(), batch.projectId(),
+                    batch.serviceId(), batch.release(), batch.receivedAt()));
+        } catch (RuntimeException e) {
+            log.warn("Could not record version {} of service {}: {}", batch.release().version(), batch.serviceId(),
+                    e.toString());
         }
     }
 
