@@ -2,5 +2,5 @@
 # Detection is robust statistics over numpy (ADR-023); no heavyweight ML stack needed.
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
-numpy>=1.26,<3
+numpy>=2.5.5,<3
 pydantic>=2.7,<3
