@@ -226,6 +226,7 @@ export function AnomaliesPage() {
         onConfirm={async () => {
           if (dismissing) await anomalyApi.dismiss(orgId, dismissing.id);
           void queryClient.invalidateQueries({ queryKey: ['anomalies', orgId] });
+          void queryClient.invalidateQueries({ queryKey: ['nav-badges'] });
         }}
       >
         It stops counting as active. If the same change continues, detection reports it again as a new anomaly.

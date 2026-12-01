@@ -23,6 +23,19 @@ export const tokens = {
   pulse: '#7FA2FF', // the pulse line in the mark and on the sign-in screen
 };
 
+/** Hidden on screen, still read by screen readers. */
+export const visuallyHidden = {
+  border: 0,
+  clip: 'rect(0 0 0 0)',
+  height: '1px',
+  margin: '-1px',
+  overflow: 'hidden',
+  padding: 0,
+  position: 'absolute',
+  whiteSpace: 'nowrap',
+  width: '1px',
+} as const;
+
 export const fonts = {
   sans: '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
   mono: '"IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace',

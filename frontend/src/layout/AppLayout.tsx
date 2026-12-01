@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link as RouterLink, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link as RouterLink, NavLink, Outlet, useNavigate, useNavigation, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  Alert,
   Avatar,
   Box,
   Button,
   Divider,
   Drawer,
   IconButton,
+  LinearProgress,
   ListItemIcon,
   ListItemText,
   Menu,
@@ -19,70 +21,79 @@ import MenuIcon from '@mui/icons-material/Menu';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import CheckIcon from '@mui/icons-material/Check';
 import AddIcon from '@mui/icons-material/Add';
-import { orgApi } from '../api/endpoints';
+import SearchIcon from '@mui/icons-material/Search';
+import { anomalyApi, incidentApi, orgApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { CommandPalette } from '../components/CommandPalette';
 import { ErrorNotice, Loading } from '../components/Feedback';
 import { PulseMark } from '../components/PulseMark';
 import { rememberOrganization } from '../lib/storage';
 import { roleLabel } from '../lib/format';
-import { tokens } from '../theme';
+import { badgeCount } from '../lib/appErrors';
+import { isSearchShortcut } from '../lib/commandSearch';
+import { tokens, visuallyHidden } from '../theme';
+import { visibleNav } from './navigation';
 import { OrgContext, P } from './OrgContext';
 import { isApiError } from '../api/client';
 
 const SIDEBAR = 236;
 
-interface NavItem {
-  label: string;
-  to: string;
-  permission?: string;
+/** Counts shown beside a sidebar item: the number, and words for screen readers. */
+type NavBadges = Partial<Record<string, { text: string; label: string; tone: 'critical' | 'neutral' }>>;
+
+/** Active incidents and anomalies, refreshed every minute, for the sidebar. */
+function useNavBadges(orgId: string, enabled: boolean): NavBadges {
+  const lastFiveMinutes = () => {
+    const to = new Date();
+    return { from: new Date(to.getTime() - 5 * 60_000).toISOString(), to: to.toISOString() };
+  };
+  const incidents = useQuery({
+    queryKey: ['nav-badges', 'incidents', orgId],
+    queryFn: () => incidentApi.list(orgId, lastFiveMinutes(), { status: 'active' }),
+    enabled,
+    refetchInterval: 60_000,
+  });
+  const anomalies = useQuery({
+    queryKey: ['nav-badges', 'anomalies', orgId],
+    queryFn: () => anomalyApi.list(orgId, lastFiveMinutes(), { status: 'open' }),
+    enabled,
+    refetchInterval: 60_000,
+  });
+  const badges: NavBadges = {};
+  const incidentText = incidents.data
+    ? badgeCount(incidents.data.incidents.length, incidents.data.nextCursor !== null)
+    : null;
+  if (incidentText) {
+    badges.incidents = {
+      text: incidentText,
+      label: `${incidentText} active ${incidentText === '1' ? 'incident' : 'incidents'}`,
+      tone: 'critical',
+    };
+  }
+  const anomalyText = anomalies.data
+    ? badgeCount(anomalies.data.anomalies.length, anomalies.data.nextCursor !== null)
+    : null;
+  if (anomalyText) {
+    badges.anomalies = {
+      text: anomalyText,
+      label: `${anomalyText} open ${anomalyText === '1' ? 'anomaly' : 'anomalies'}`,
+      tone: 'neutral',
+    };
+  }
+  return badges;
 }
 
-interface NavGroup {
-  label: string;
-  items: NavItem[];
-}
-
-function navGroups(orgId: string): NavGroup[] {
-  const base = `/o/${orgId}`;
-  return [
-    {
-      label: 'Observe',
-      items: [
-        { label: 'Overview', to: `${base}/overview`, permission: P.telemetryRead },
-        { label: 'Services', to: `${base}/services`, permission: P.telemetryRead },
-        { label: 'API monitoring', to: `${base}/api-monitoring`, permission: P.telemetryRead },
-        { label: 'Database monitoring', to: `${base}/database-monitoring`, permission: P.telemetryRead },
-        { label: 'Logs', to: `${base}/logs`, permission: P.telemetryRead },
-        { label: 'Traces', to: `${base}/traces`, permission: P.telemetryRead },
-        { label: 'Dependency map', to: `${base}/dependencies`, permission: P.telemetryRead },
-      ],
-    },
-    {
-      label: 'Respond',
-      items: [
-        { label: 'Anomalies', to: `${base}/anomalies`, permission: P.incidentRead },
-        { label: 'Incidents', to: `${base}/incidents`, permission: P.incidentRead },
-        { label: 'Root cause analysis', to: `${base}/root-cause`, permission: P.incidentRead },
-        { label: 'Alerts', to: `${base}/alerts`, permission: P.incidentRead },
-      ],
-    },
-    {
-      label: 'Insights',
-      items: [{ label: 'Analytics', to: `${base}/analytics`, permission: P.analyticsRead }],
-    },
-    {
-      label: 'Set up',
-      items: [
-        { label: 'Applications', to: `${base}/projects`, permission: P.projectRead },
-        { label: 'Integrations', to: `${base}/integrations`, permission: P.projectRead },
-        { label: 'Team', to: `${base}/team` },
-        { label: 'Settings', to: `${base}/settings` },
-      ],
-    },
-  ];
-}
-
-function Sidebar({ orgId, can, onNavigate }: { orgId: string; can: (p: string) => boolean; onNavigate?: () => void }) {
+function Sidebar({
+  orgId,
+  can,
+  badges,
+  onNavigate,
+}: {
+  orgId: string;
+  can: (p: string) => boolean;
+  badges: NavBadges;
+  onNavigate?: () => void;
+}) {
   return (
     <Box
       component="nav"
@@ -103,45 +114,99 @@ function Sidebar({ orgId, can, onNavigate }: { orgId: string; can: (p: string) =
         </Typography>
       </Box>
       <Box sx={{ flex: 1, overflowY: 'auto', px: 1.25, pt: 1 }}>
-        {navGroups(orgId)
-          .filter((group) => group.items.some((item) => !item.permission || can(item.permission)))
-          .map((group) => (
-            <Box key={group.label} sx={{ mb: 2 }}>
-              <Typography sx={{ px: 1.25, pb: 0.75, fontSize: 12, color: '#8592A8', fontWeight: 500 }}>
-                {group.label}
-              </Typography>
-              {group.items
-                .filter((item) => !item.permission || can(item.permission))
-                .map((item) => (
-                  <Box
-                    key={item.to}
-                    component={NavLink}
-                    to={item.to}
-                    onClick={onNavigate}
-                    sx={{
-                      display: 'block',
-                      px: 1.25,
-                      py: 0.9,
-                      borderRadius: 1,
-                      color: tokens.sidebarText,
-                      textDecoration: 'none',
-                      fontSize: 14,
-                      '&:hover': { bgcolor: '#1F2A40', color: '#FFFFFF' },
-                      '&.active': {
-                        bgcolor: tokens.sidebarActive,
-                        color: '#FFFFFF',
-                        boxShadow: `inset 3px 0 0 ${tokens.pulse}`,
-                      },
-                    }}
-                  >
+        {visibleNav(orgId, can).map((group) => (
+          <Box key={group.label} sx={{ mb: 2 }}>
+            <Typography sx={{ px: 1.25, pb: 0.75, fontSize: 12, color: '#8592A8', fontWeight: 500 }}>
+              {group.label}
+            </Typography>
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const badge = badges[item.key];
+              return (
+                <Box
+                  key={item.to}
+                  component={NavLink}
+                  to={item.to}
+                  onClick={onNavigate}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.25,
+                    px: 1.25,
+                    py: 0.8,
+                    borderRadius: 1,
+                    color: tokens.sidebarText,
+                    textDecoration: 'none',
+                    fontSize: 14,
+                    '& .nav-icon': { color: '#8592A8' },
+                    '&:hover': { bgcolor: '#1F2A40', color: '#FFFFFF', '& .nav-icon': { color: '#FFFFFF' } },
+                    '&.active': {
+                      bgcolor: tokens.sidebarActive,
+                      color: '#FFFFFF',
+                      boxShadow: `inset 3px 0 0 ${tokens.pulse}`,
+                      '& .nav-icon': { color: tokens.pulse },
+                    },
+                  }}
+                >
+                  <Icon className="nav-icon" sx={{ fontSize: 18 }} aria-hidden />
+                  <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
                     {item.label}
                   </Box>
-                ))}
-            </Box>
-          ))}
+                  {badge && (
+                    <>
+                      <Box
+                        component="span"
+                        aria-hidden
+                        sx={{
+                          minWidth: 20,
+                          px: 0.75,
+                          py: '1px',
+                          borderRadius: 10,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          textAlign: 'center',
+                          lineHeight: '18px',
+                          bgcolor: badge.tone === 'critical' ? tokens.critical : '#33415A',
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        {badge.text}
+                      </Box>
+                      <Box component="span" sx={visuallyHidden}>
+                        , {badge.label}
+                      </Box>
+                    </>
+                  )}
+                </Box>
+              );
+            })}
+          </Box>
+        ))}
       </Box>
+      <Typography sx={{ px: 2.25, py: 1.5, fontSize: 12, color: '#8592A8' }}>
+        Press{' '}
+        <Box component="kbd" sx={{ color: tokens.sidebarText }}>
+          /
+        </Box>{' '}
+        to search
+      </Typography>
     </Box>
   );
+}
+
+/** True while the browser reports no network connection. */
+function useOffline(): boolean {
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const update = () => setOffline(navigator.onLine === false);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return offline;
 }
 
 export function AppLayout() {
@@ -152,6 +217,9 @@ export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [orgMenu, setOrgMenu] = useState<HTMLElement | null>(null);
   const [userMenu, setUserMenu] = useState<HTMLElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const navigation = useNavigation();
+  const offline = useOffline();
 
   const organizations = useQuery({ queryKey: ['organizations'], queryFn: orgApi.list });
   const access = useQuery({ queryKey: ['access', orgId], queryFn: () => orgApi.access(orgId), enabled: !!orgId });
@@ -171,6 +239,20 @@ export function AppLayout() {
       can: (p: string) => permissions.has(p),
     };
   }, [organization, organizations.data, access.data]);
+
+  const badges = useNavBadges(orgId, !!access.data?.permissions.includes(P.incidentRead));
+
+  useEffect(() => {
+    if (!context) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && isSearchShortcut(event)) {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [context]);
 
   if (organizations.isPending || access.isPending) {
     return (
@@ -206,7 +288,7 @@ export function AppLayout() {
     );
   }
 
-  const sidebar = <Sidebar orgId={orgId} can={context.can} onNavigate={() => setDrawerOpen(false)} />;
+  const sidebar = <Sidebar orgId={orgId} can={context.can} badges={badges} onNavigate={() => setDrawerOpen(false)} />;
   const initials = (user?.fullName || user?.email || '?')
     .split(/\s+/)
     .map((part) => part[0])
@@ -216,6 +298,31 @@ export function AppLayout() {
 
   return (
     <OrgContext.Provider value={context}>
+      <Box
+        component="a"
+        href="#main-content"
+        sx={{
+          ...visuallyHidden,
+          '&:focus': {
+            clip: 'auto',
+            width: 'auto',
+            height: 'auto',
+            margin: 0,
+            zIndex: 2000,
+            top: 8,
+            left: 8,
+            px: 2,
+            py: 1,
+            bgcolor: tokens.surface,
+            color: tokens.cobalt,
+            border: `2px solid ${tokens.cobalt}`,
+            borderRadius: 1,
+            fontWeight: 600,
+          },
+        }}
+      >
+        Skip to main content
+      </Box>
       <Box sx={{ display: 'flex', minHeight: '100vh' }}>
         {wide ? (
           <Box sx={{ width: SIDEBAR, flexShrink: 0, position: 'sticky', top: 0, height: '100vh' }}>{sidebar}</Box>
@@ -260,6 +367,42 @@ export function AppLayout() {
               {roleLabel[context.access.role] ?? context.access.role}
             </Typography>
             <Box sx={{ flex: 1 }} />
+            <Button
+              onClick={() => setSearchOpen(true)}
+              startIcon={<SearchIcon fontSize="small" />}
+              aria-keyshortcuts="Control+K /"
+              sx={{
+                color: tokens.muted,
+                fontWeight: 400,
+                border: 1,
+                borderColor: 'divider',
+                minWidth: { xs: 0, sm: 220 },
+                justifyContent: 'flex-start',
+                '& .MuiButton-startIcon': { mr: { xs: 0, sm: 1 } },
+              }}
+            >
+              <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' }, flex: 1, textAlign: 'left' }}>
+                Search
+              </Box>
+              <Box
+                component="kbd"
+                sx={{
+                  display: { xs: 'none', sm: 'inline' },
+                  fontSize: 11,
+                  px: 0.75,
+                  border: 1,
+                  borderColor: 'divider',
+                  borderRadius: 0.75,
+                  color: tokens.muted,
+                }}
+              >
+                Ctrl K
+              </Box>
+              <Box component="span" sx={visuallyHidden}>
+                {' '}
+                screens, services and applications
+              </Box>
+            </Button>
             <IconButton onClick={(e) => setUserMenu(e.currentTarget)} aria-label="Account menu">
               <Avatar
                 sx={{
@@ -274,7 +417,19 @@ export function AppLayout() {
                 {initials}
               </Avatar>
             </IconButton>
+            {navigation.state === 'loading' && (
+              <LinearProgress
+                aria-label="Opening screen"
+                sx={{ position: 'absolute', left: 0, right: 0, bottom: -1, height: 2 }}
+              />
+            )}
           </Box>
+          {offline && (
+            <Alert severity="warning" variant="outlined" sx={{ borderRadius: 0, borderInline: 0, borderTop: 0 }}>
+              You are offline. PulseOps will refresh its data when the connection returns.
+            </Alert>
+          )}
+          <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
 
           <Menu anchorEl={orgMenu} open={!!orgMenu} onClose={() => setOrgMenu(null)}>
             {context.organizations.map((o) => (
@@ -331,7 +486,16 @@ export function AppLayout() {
 
           <Box
             component="main"
-            sx={{ flex: 1, px: { xs: 2, md: 4 }, py: { xs: 2.5, md: 4 }, maxWidth: 1240, width: '100%' }}
+            id="main-content"
+            tabIndex={-1}
+            sx={{
+              flex: 1,
+              px: { xs: 2, md: 4 },
+              py: { xs: 2.5, md: 4 },
+              maxWidth: 1240,
+              width: '100%',
+              '&:focus': { outline: 'none' },
+            }}
           >
             <Outlet />
           </Box>

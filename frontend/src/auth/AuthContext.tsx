@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { logout as apiLogout, onSessionChanged, refreshSession, setSession, type SessionUser } from '../api/client';
 import { authApi } from '../api/endpoints';
+import { openSessionChannel, type SessionChannel } from '../lib/sessionChannel';
 
 type Status = 'restoring' | 'signedIn' | 'signedOut' | 'offline';
 
@@ -22,6 +23,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status>('restoring');
   const [user, setUser] = useState<SessionUser | null>(null);
+  const statusRef = useRef<Status>('restoring');
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+  const channel = useRef<SessionChannel | null>(null);
 
   const restore = useCallback(() => {
     setStatus('restoring');
@@ -43,18 +49,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     restore();
   }, [queryClient, restore]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const session = await authApi.login(email, password);
-    setSession(session);
-    setUser(session.user);
-    setStatus('signedIn');
-  }, []);
+  useEffect(() => {
+    // Signing out in one tab signs out every tab, so no tab keeps showing data on a shared screen.
+    // Signing in in one tab lets the others pick up the new session from the shared cookie.
+    channel.current = openSessionChannel((message) => {
+      if (message === 'signedOut') {
+        setSession(null);
+        setUser(null);
+        setStatus('signedOut');
+        queryClient.clear();
+      } else if (statusRef.current === 'signedOut') {
+        restore();
+      }
+    });
+    return () => channel.current?.close();
+  }, [queryClient, restore]);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const session = await authApi.login(email, password);
+      queryClient.clear();
+      setSession(session);
+      setUser(session.user);
+      setStatus('signedIn');
+      channel.current?.post('signedIn');
+    },
+    [queryClient],
+  );
 
   const endSession = useCallback(() => {
     setSession(null);
     setUser(null);
     setStatus('signedOut');
     queryClient.clear();
+    channel.current?.post('signedOut');
   }, [queryClient]);
 
   const signOut = useCallback(async () => {

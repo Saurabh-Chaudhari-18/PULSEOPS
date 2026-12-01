@@ -260,6 +260,7 @@ export function IncidentDetailPage() {
       const next = await incidentApi.update(orgId, incidentId, update);
       queryClient.setQueryData(['incident', orgId, incidentId], next);
       void queryClient.invalidateQueries({ queryKey: ['incidents', orgId] });
+      void queryClient.invalidateQueries({ queryKey: ['nav-badges'] });
     } catch (e) {
       setActionError(e);
       throw e;

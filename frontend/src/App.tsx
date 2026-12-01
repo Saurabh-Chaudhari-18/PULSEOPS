@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CssBaseline, ThemeProvider } from '@mui/material';
@@ -5,34 +6,12 @@ import { isApiError } from './api/client';
 import { AuthProvider } from './auth/AuthContext';
 import { RedirectIfSignedIn, RequireAuth } from './auth/RequireAuth';
 import { AppLayout } from './layout/AppLayout';
-import { AccountPage } from './pages/account/AccountPage';
+import { RootShell, RouteError, type RouteHandle } from './layout/RootShell';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/RecoveryPages';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { CreateOrganizationPage } from './pages/org/CreateOrganizationPage';
 import { HomeRedirect } from './pages/org/HomeRedirect';
-import { ProjectPage } from './pages/projects/ProjectPage';
-import { ProjectsPage } from './pages/projects/ProjectsPage';
-import { OverviewPage } from './pages/overview/OverviewPage';
-import { ServiceConnectionTab } from './pages/services/ServiceConnectionTab';
-import { ServiceDatabaseTab } from './pages/services/ServiceDatabaseTab';
-import { ServicePerformanceTab } from './pages/services/ServicePerformanceTab';
-import { ServiceShell } from './pages/services/ServiceShell';
-import { TeamPage } from './pages/team/TeamPage';
-import { AlertsPage } from './pages/alerts/AlertsPage';
-import { AnalyticsPage } from './pages/analytics/AnalyticsPage';
-import { AnomaliesPage } from './pages/anomalies/AnomaliesPage';
-import { IncidentDetailPage } from './pages/incidents/IncidentDetailPage';
-import { IncidentsPage } from './pages/incidents/IncidentsPage';
-import { IntegrationsPage } from './pages/integrations/IntegrationsPage';
-import { LogsPage } from './pages/logs/LogsPage';
-import { ApiMonitoringPage, DatabaseMonitoringPage, ServicesPage } from './pages/monitoring/MonitoringPages';
-import { RootCausePage } from './pages/rca/RootCausePage';
-import { SettingsPage } from './pages/settings/SettingsPage';
-import { TraceDetailPage } from './pages/traces/TraceDetailPage';
-import { TracesPage } from './pages/traces/TracesPage';
-import { DependencyMapPage } from './pages/topology/DependencyMapPage';
 import { theme } from './theme';
 
 export function createQueryClient() {
@@ -48,71 +27,269 @@ export function createQueryClient() {
   });
 }
 
+/**
+ * Each screen is its own file, downloaded the first time it is opened, so the first visit loads
+ * only sign-in and the app frame instead of every chart and table.
+ */
+function screen<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
+  return async () => ({ Component: pick(await load()) });
+}
+
+const title = (text: string): RouteHandle => ({ title: text });
+
 const router = createBrowserRouter([
   {
-    path: '/login',
-    element: (
-      <RedirectIfSignedIn>
-        <LoginPage />
-      </RedirectIfSignedIn>
-    ),
-  },
-  {
-    path: '/register',
-    element: (
-      <RedirectIfSignedIn>
-        <RegisterPage />
-      </RedirectIfSignedIn>
-    ),
-  },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
-  { path: '/verify-email', element: <VerifyEmailPage /> },
-  {
-    element: <RequireAuth />,
+    element: <RootShell />,
+    errorElement: <RouteError />,
     children: [
-      { path: '/', element: <HomeRedirect /> },
-      { path: '/organizations/new', element: <CreateOrganizationPage /> },
       {
-        path: '/o/:orgId',
-        element: <AppLayout />,
+        errorElement: <RouteError />,
         children: [
-          { index: true, element: <Navigate to="overview" replace /> },
-          { path: 'overview', element: <OverviewPage /> },
-          { path: 'services', element: <ServicesPage /> },
-          { path: 'api-monitoring', element: <ApiMonitoringPage /> },
-          { path: 'database-monitoring', element: <DatabaseMonitoringPage /> },
-          { path: 'logs', element: <LogsPage /> },
-          { path: 'traces', element: <TracesPage /> },
-          { path: 'traces/:traceId', element: <TraceDetailPage /> },
-          { path: 'dependencies', element: <DependencyMapPage /> },
-          { path: 'anomalies', element: <AnomaliesPage /> },
-          { path: 'incidents', element: <IncidentsPage /> },
-          { path: 'incidents/:incidentId', element: <IncidentDetailPage /> },
-          { path: 'root-cause', element: <RootCausePage /> },
-          { path: 'alerts', element: <AlertsPage /> },
-          { path: 'analytics', element: <AnalyticsPage /> },
-          { path: 'integrations', element: <IntegrationsPage /> },
-          { path: 'settings', element: <SettingsPage /> },
-          { path: 'projects', element: <ProjectsPage /> },
-          { path: 'projects/:projectId', element: <ProjectPage /> },
           {
-            path: 'services/:serviceId',
-            element: <ServiceShell />,
+            path: '/login',
+            handle: title('Sign in'),
+            element: (
+              <RedirectIfSignedIn>
+                <LoginPage />
+              </RedirectIfSignedIn>
+            ),
+          },
+          {
+            path: '/register',
+            handle: title('Create account'),
+            element: (
+              <RedirectIfSignedIn>
+                <RegisterPage />
+              </RedirectIfSignedIn>
+            ),
+          },
+          { path: '/forgot-password', handle: title('Forgot password'), element: <ForgotPasswordPage /> },
+          { path: '/reset-password', handle: title('Choose a new password'), element: <ResetPasswordPage /> },
+          { path: '/verify-email', handle: title('Verify email'), element: <VerifyEmailPage /> },
+          {
+            element: <RequireAuth />,
             children: [
-              { index: true, element: <ServicePerformanceTab /> },
-              { path: 'database', element: <ServiceDatabaseTab /> },
-              { path: 'connection', element: <ServiceConnectionTab /> },
+              { path: '/', element: <HomeRedirect /> },
+              {
+                path: '/organizations/new',
+                handle: title('New organization'),
+                lazy: screen(
+                  () => import('./pages/org/CreateOrganizationPage'),
+                  (m) => m.CreateOrganizationPage,
+                ),
+              },
+              {
+                path: '/o/:orgId',
+                element: <AppLayout />,
+                children: [
+                  {
+                    // Errors inside a screen keep the sidebar, so people can go somewhere else.
+                    errorElement: <RouteError />,
+                    children: [
+                      { index: true, element: <Navigate to="overview" replace /> },
+                      {
+                        path: 'overview',
+                        handle: title('Overview'),
+                        lazy: screen(
+                          () => import('./pages/overview/OverviewPage'),
+                          (m) => m.OverviewPage,
+                        ),
+                      },
+                      {
+                        path: 'services',
+                        handle: title('Services'),
+                        lazy: screen(
+                          () => import('./pages/monitoring/MonitoringPages'),
+                          (m) => m.ServicesPage,
+                        ),
+                      },
+                      {
+                        path: 'api-monitoring',
+                        handle: title('API monitoring'),
+                        lazy: screen(
+                          () => import('./pages/monitoring/MonitoringPages'),
+                          (m) => m.ApiMonitoringPage,
+                        ),
+                      },
+                      {
+                        path: 'database-monitoring',
+                        handle: title('Database monitoring'),
+                        lazy: screen(
+                          () => import('./pages/monitoring/MonitoringPages'),
+                          (m) => m.DatabaseMonitoringPage,
+                        ),
+                      },
+                      {
+                        path: 'logs',
+                        handle: title('Logs'),
+                        lazy: screen(
+                          () => import('./pages/logs/LogsPage'),
+                          (m) => m.LogsPage,
+                        ),
+                      },
+                      {
+                        path: 'traces',
+                        handle: title('Traces'),
+                        lazy: screen(
+                          () => import('./pages/traces/TracesPage'),
+                          (m) => m.TracesPage,
+                        ),
+                      },
+                      {
+                        path: 'traces/:traceId',
+                        handle: title('Trace'),
+                        lazy: screen(
+                          () => import('./pages/traces/TraceDetailPage'),
+                          (m) => m.TraceDetailPage,
+                        ),
+                      },
+                      {
+                        path: 'dependencies',
+                        handle: title('Dependency map'),
+                        lazy: screen(
+                          () => import('./pages/topology/DependencyMapPage'),
+                          (m) => m.DependencyMapPage,
+                        ),
+                      },
+                      {
+                        path: 'anomalies',
+                        handle: title('Anomalies'),
+                        lazy: screen(
+                          () => import('./pages/anomalies/AnomaliesPage'),
+                          (m) => m.AnomaliesPage,
+                        ),
+                      },
+                      {
+                        path: 'incidents',
+                        handle: title('Incidents'),
+                        lazy: screen(
+                          () => import('./pages/incidents/IncidentsPage'),
+                          (m) => m.IncidentsPage,
+                        ),
+                      },
+                      {
+                        path: 'incidents/:incidentId',
+                        handle: title('Incident'),
+                        lazy: screen(
+                          () => import('./pages/incidents/IncidentDetailPage'),
+                          (m) => m.IncidentDetailPage,
+                        ),
+                      },
+                      {
+                        path: 'root-cause',
+                        handle: title('Root cause analysis'),
+                        lazy: screen(
+                          () => import('./pages/rca/RootCausePage'),
+                          (m) => m.RootCausePage,
+                        ),
+                      },
+                      {
+                        path: 'alerts',
+                        handle: title('Alerts'),
+                        lazy: screen(
+                          () => import('./pages/alerts/AlertsPage'),
+                          (m) => m.AlertsPage,
+                        ),
+                      },
+                      {
+                        path: 'analytics',
+                        handle: title('Analytics'),
+                        lazy: screen(
+                          () => import('./pages/analytics/AnalyticsPage'),
+                          (m) => m.AnalyticsPage,
+                        ),
+                      },
+                      {
+                        path: 'integrations',
+                        handle: title('Integrations'),
+                        lazy: screen(
+                          () => import('./pages/integrations/IntegrationsPage'),
+                          (m) => m.IntegrationsPage,
+                        ),
+                      },
+                      {
+                        path: 'settings',
+                        handle: title('Settings'),
+                        lazy: screen(
+                          () => import('./pages/settings/SettingsPage'),
+                          (m) => m.SettingsPage,
+                        ),
+                      },
+                      {
+                        path: 'projects',
+                        handle: title('Applications'),
+                        lazy: screen(
+                          () => import('./pages/projects/ProjectsPage'),
+                          (m) => m.ProjectsPage,
+                        ),
+                      },
+                      {
+                        path: 'projects/:projectId',
+                        handle: title('Application'),
+                        lazy: screen(
+                          () => import('./pages/projects/ProjectPage'),
+                          (m) => m.ProjectPage,
+                        ),
+                      },
+                      {
+                        path: 'services/:serviceId',
+                        handle: title('Service'),
+                        lazy: screen(
+                          () => import('./pages/services/ServiceShell'),
+                          (m) => m.ServiceShell,
+                        ),
+                        children: [
+                          {
+                            index: true,
+                            lazy: screen(
+                              () => import('./pages/services/ServicePerformanceTab'),
+                              (m) => m.ServicePerformanceTab,
+                            ),
+                          },
+                          {
+                            path: 'database',
+                            lazy: screen(
+                              () => import('./pages/services/ServiceDatabaseTab'),
+                              (m) => m.ServiceDatabaseTab,
+                            ),
+                          },
+                          {
+                            path: 'connection',
+                            lazy: screen(
+                              () => import('./pages/services/ServiceConnectionTab'),
+                              (m) => m.ServiceConnectionTab,
+                            ),
+                          },
+                        ],
+                      },
+                      {
+                        path: 'team',
+                        handle: title('Team'),
+                        lazy: screen(
+                          () => import('./pages/team/TeamPage'),
+                          (m) => m.TeamPage,
+                        ),
+                      },
+                      {
+                        path: 'account',
+                        handle: title('Account settings'),
+                        lazy: screen(
+                          () => import('./pages/account/AccountPage'),
+                          (m) => m.AccountPage,
+                        ),
+                      },
+                      { path: '*', handle: title('Page not found'), element: <NotFoundPage /> },
+                    ],
+                  },
+                ],
+              },
             ],
           },
-          { path: 'team', element: <TeamPage /> },
-          { path: 'account', element: <AccountPage /> },
-          { path: '*', element: <NotFoundPage /> },
+          { path: '*', handle: title('Page not found'), element: <NotFoundPage /> },
         ],
       },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ]);
 
 const queryClient = createQueryClient();
