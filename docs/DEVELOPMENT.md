@@ -176,3 +176,23 @@ refuses any address other than `localhost`/`127.0.0.1` unless you pass `-AllowRe
 
 See `ml-service/README.md`. In short: create a virtual environment in `ml-service`, `pip install -r requirements-dev.txt`, run `python -m pytest`, then start it with `uvicorn --factory app.main:create_app --host 127.0.0.1 --port 8500` and the same `PULSEOPS_ML_SECRET` (≥ 32 characters) as the backend. The backend's job calls `PULSEOPS_ML_URL` (default `http://localhost:8500`) every minute; `scripts/dev-anomalies.ps1` shows its status and the anomalies found.
 
+## Demo data: three applications and live incidents
+
+`scripts/demo_data.py` fills a local PulseOps with realistic data for trying every screen (Python 3.8+, standard library only; the backend and, for anomalies and incidents, the ML service must be running; email verification off):
+
+```powershell
+python scripts\demo_data.py --url http://localhost:18080
+```
+
+It signs in as `demo@example.com`, creates (or reuses) the applications **Shop** (web-gateway, order-service, payment-service, inventory-service), **Mobile API** (mobile-bff, user-service) and **Analytics** (report-worker), an email alert channel and three alert rules, and issues one 7-day integration key per application. It then loads 150 minutes of normal history through the OTLP endpoint (traces across services, database calls, Kafka publish/consume, external calls to Stripe and a supplier API, logs, JVM and connection-pool metrics) and runs 30 live minutes:
+
+| Live minute | What happens | What PulseOps should show |
+|---|---|---|
+| 3 | payment-service 2.5.0 deployed: a new query takes ~1 s, the pool fills, 22% of payments time out | Deployment marker; anomalies on payment-service (latency, errors, database p95, pool) and upstream from minute ~6; an incident whose analysis points to the deployment and the slow query |
+| 8 | Supplier API outage | inventory-service errors and latency from minute ~11; analysis: failing dependency `supplier-api` |
+| 14 | mobile-bff traffic falls by 90% | Request-rate drop on mobile-bff and user-service from minute ~17 |
+| 15 | payment-service 2.5.1 fixes the query | Second deployment marker; the payment anomalies recover |
+| 22 | Everything healthy | Incidents' anomalies recover |
+
+Options: `--history-minutes` (30–1440), `--live-minutes` (0 = history only). Running it again continues where the last run stopped: only the gap since the last data is filled (no minute is counted twice) and the payment-service release numbers continue. The script refuses any address other than this machine.
+

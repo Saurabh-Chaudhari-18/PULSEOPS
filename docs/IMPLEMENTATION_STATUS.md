@@ -417,3 +417,7 @@ Full audit of the system (every endpoint, row-level security on every table, aut
 **Tests executed:** real `tsc` against the PC's installed packages (React Router 7.18, MUI 7.3, TanStack Query 5.108): no errors (and a planted error is caught). Logic tests 38/38 in the cloud shim, incl. 14 new (`commandSearch`, `appErrors`, `sessionChannel`).
 
 **Not yet done:** `npm test` and a look in the browser on the PC: quick search, the sidebar counts, signing out with two tabs open.
+
+## Demo data generator (2026-12-01)
+
+`scripts/demo_data.py` (DEVELOPMENT.md): three applications, seven services, 150 minutes of history and three live incidents through the real OTLP endpoint. Verified in the cloud: every OTLP message parses against the OTLP schema (traces, logs, metrics; no orphan spans; six service-to-service edges); the ML service's own detection run over the simulated minutes finds each incident three minutes after it starts (payment database p95 22 ms to 3 s, critical; inventory errors 53%, critical; mobile traffic down 90%, high) and no false alarms in the history; the full script runs against a stand-in API (setup, keys, alert rules, history, live loop, re-run fills only the gap). **Not yet run against the real backend.**
