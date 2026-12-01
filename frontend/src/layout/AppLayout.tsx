@@ -113,10 +113,29 @@ function Sidebar({
           PulseOps
         </Typography>
       </Box>
-      <Box sx={{ flex: 1, overflowY: 'auto', px: 1.25, pt: 1 }}>
+      <Box
+        sx={{
+          flex: 1,
+          overflowY: 'auto',
+          px: 1.25,
+          pt: 0.5,
+          pb: 1.5,
+          // Only needed on short windows: a thin dark scrollbar that belongs to the sidebar.
+          scrollbarWidth: 'thin',
+          scrollbarColor: `${tokens.sidebarActive} transparent`,
+          '&::-webkit-scrollbar': { width: 8 },
+          '&::-webkit-scrollbar-track': { background: 'transparent' },
+          '&::-webkit-scrollbar-thumb': {
+            backgroundColor: tokens.sidebarActive,
+            borderRadius: 4,
+            border: `2px solid ${tokens.ink}`,
+          },
+          '&::-webkit-scrollbar-thumb:hover': { backgroundColor: '#33415A' },
+        }}
+      >
         {visibleNav(orgId, can).map((group) => (
-          <Box key={group.label} sx={{ mb: 2 }}>
-            <Typography sx={{ px: 1.25, pb: 0.75, fontSize: 12, color: '#8592A8', fontWeight: 500 }}>
+          <Box key={group.label} sx={{ mb: 1.5 }}>
+            <Typography sx={{ px: 1.25, pb: 0.5, fontSize: 12, color: '#8592A8', fontWeight: 500 }}>
               {group.label}
             </Typography>
             {group.items.map((item) => {
@@ -133,7 +152,7 @@ function Sidebar({
                     alignItems: 'center',
                     gap: 1.25,
                     px: 1.25,
-                    py: 0.8,
+                    py: 0.65,
                     borderRadius: 1,
                     color: tokens.sidebarText,
                     textDecoration: 'none',
@@ -183,13 +202,6 @@ function Sidebar({
           </Box>
         ))}
       </Box>
-      <Typography sx={{ px: 2.25, py: 1.5, fontSize: 12, color: '#8592A8' }}>
-        Press{' '}
-        <Box component="kbd" sx={{ color: tokens.sidebarText }}>
-          /
-        </Box>{' '}
-        to search
-      </Typography>
     </Box>
   );
 }
