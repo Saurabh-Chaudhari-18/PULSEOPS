@@ -28,6 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     statusRef.current = status;
   }, [status]);
   const channel = useRef<SessionChannel | null>(null);
+  /** Whose data the query cache holds. */
+  const userId = useRef<string | null>(null);
 
   const restore = useCallback(() => {
     setStatus('restoring');
@@ -39,37 +41,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => setStatus('offline'));
   }, []);
 
+  /** Forget the session in this tab only. */
+  const forget = useCallback(() => {
+    setSession(null);
+    userId.current = null;
+    setUser(null);
+    setStatus('signedOut');
+    queryClient.clear();
+  }, [queryClient]);
+
   useEffect(() => {
     // A refresh triggered by any API call keeps this state in step (e.g. session revoked elsewhere).
     onSessionChanged((session) => {
+      // No session, or a different person signed in on this browser: drop the cached data.
+      if (!session || (userId.current !== null && session.user.id !== userId.current)) queryClient.clear();
+      userId.current = session?.user.id ?? null;
       setUser(session?.user ?? null);
       setStatus(session ? 'signedIn' : 'signedOut');
-      if (!session) queryClient.clear();
     });
     restore();
   }, [queryClient, restore]);
 
   useEffect(() => {
     // Signing out in one tab signs out every tab, so no tab keeps showing data on a shared screen.
-    // Signing in in one tab lets the others pick up the new session from the shared cookie.
+    // Signing in in one tab lets the others pick up the session from the shared cookie.
     channel.current = openSessionChannel((message) => {
       if (message === 'signedOut') {
-        setSession(null);
-        setUser(null);
-        setStatus('signedOut');
-        queryClient.clear();
+        forget();
       } else if (statusRef.current === 'signedOut') {
         restore();
+      } else if (statusRef.current === 'signedIn') {
+        // It may be someone else: check now rather than at the next token refresh.
+        refreshSession().catch(() => undefined);
       }
     });
     return () => channel.current?.close();
-  }, [queryClient, restore]);
+  }, [forget, restore]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
       const session = await authApi.login(email, password);
       queryClient.clear();
       setSession(session);
+      userId.current = session.user.id;
       setUser(session.user);
       setStatus('signedIn');
       channel.current?.post('signedIn');
@@ -78,12 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const endSession = useCallback(() => {
-    setSession(null);
-    setUser(null);
-    setStatus('signedOut');
-    queryClient.clear();
+    forget();
     channel.current?.post('signedOut');
-  }, [queryClient]);
+  }, [forget]);
 
   const signOut = useCallback(async () => {
     try {

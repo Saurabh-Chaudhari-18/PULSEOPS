@@ -8,7 +8,7 @@ import {
   useRouteError,
 } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Button, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, Typography } from '@mui/material';
 import { orgApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { documentTitle, isStaleBundleError } from '../lib/appErrors';
@@ -106,6 +106,15 @@ export function RouteError() {
           Go to my organizations
         </Button>
       </Box>
+    </Box>
+  );
+}
+
+/** First paint while the opening screen downloads. */
+export function StartingUp() {
+  return (
+    <Box sx={{ display: 'grid', placeItems: 'center', minHeight: '100vh' }}>
+      <CircularProgress size={28} aria-label="Starting PulseOps" />
     </Box>
   );
 }

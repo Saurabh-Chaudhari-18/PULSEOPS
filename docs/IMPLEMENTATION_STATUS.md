@@ -409,3 +409,11 @@ Full audit of the system (every endpoint, row-level security on every table, aut
 **Tests executed (cloud):** offline Java check (no errors); JDK unit tests `SensitiveActionLimitsTest` (3), `SensitiveDataRedactorTest` (15 cases), `LogFingerprintsTest` (3), `MailHygieneTest`, the new `OtlpMappingTest` case — all pass; crafted 16 KB inputs now 1–51 ms (were up to ~1 s or a crash); frontend logic tests 24/24 incl. `linkToken.test.ts`; `dev-bootstrap` refuses a remote URL.
 
 **Not yet done:** Maven reload (Spring Boot 3.5.16) and the full backend suite in IntelliJ; `npm test` on the PC; Docker image rebuild. Open decisions are listed at the end of SECURITY_AUDIT.md (KNOWN_ISSUES #61–66).
+
+## Web app improvements — CODE COMPLETE, awaiting PC run (2026-12-01)
+
+**Completed (code, ADR-034):** quick search (Ctrl+K or `/`) for screens, services and applications; sidebar icons and live counts of active incidents and open anomalies; signing out in one tab signs out all tabs and clears their data, signing in carries over; every screen loaded on first use with a loading bar; recovery screen instead of a blank page when a screen fails, with a reload prompt after an upgrade; tab titles per screen and organization; skip link, focus moved to the content and new screens announced to screen readers; scroll position kept per screen; offline notice.
+
+**Tests executed:** real `tsc` against the PC's installed packages (React Router 7.18, MUI 7.3, TanStack Query 5.108): no errors (and a planted error is caught). Logic tests 38/38 in the cloud shim, incl. 14 new (`commandSearch`, `appErrors`, `sessionChannel`).
+
+**Not yet done:** `npm test` and a look in the browser on the PC: quick search, the sidebar counts, signing out with two tabs open.

@@ -85,7 +85,7 @@ Stateless FastAPI service with no database access (ADR-024). `POST /v1/detect` t
 
 ## 7. Frontend
 
-React 19 + TypeScript, MUI 7, TanStack Query 5, React Router 7 (ADR-026). The access token lives only in memory; the refresh token is an HttpOnly cookie scoped to `/api/v1/auth`, and refreshes are serialised across tabs with Web Locks. Navigation and actions follow the permissions the backend reports for the current organization. Charts never draw missing data as zero and always offer a table view; health colours always come with words.
+React 19 + TypeScript, MUI 7, TanStack Query 5, React Router 7 (ADR-026). The access token lives only in memory; the refresh token is an HttpOnly cookie scoped to `/api/v1/auth`, and refreshes are serialised across tabs with Web Locks. Navigation and actions follow the permissions the backend reports for the current organization. Charts never draw missing data as zero and always offer a table view; health colours always come with words. Each screen is a separate code chunk loaded on first use; a failed or outdated chunk shows a recovery screen instead of a blank page. Sign-in and sign-out are broadcast to the other open tabs (BroadcastChannel, no data in the messages), so signing out anywhere clears every tab (ADR-034).
 
 ## 8. Deployment
 

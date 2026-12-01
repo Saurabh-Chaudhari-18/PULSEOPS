@@ -1,4 +1,3 @@
-import type { SvgIconComponent } from '@mui/icons-material';
 import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined';
 import DnsOutlined from '@mui/icons-material/DnsOutlined';
 import ApiOutlined from '@mui/icons-material/ApiOutlined';
@@ -16,6 +15,9 @@ import CableOutlined from '@mui/icons-material/CableOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import { P } from './OrgContext';
+
+/** The type every icon shares (taken from one icon, so the 2,000-icon index is never loaded). */
+type SvgIconComponent = typeof SpaceDashboardOutlined;
 
 export interface NavItem {
   key: string;

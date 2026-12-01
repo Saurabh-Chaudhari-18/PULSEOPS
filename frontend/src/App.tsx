@@ -6,7 +6,7 @@ import { isApiError } from './api/client';
 import { AuthProvider } from './auth/AuthContext';
 import { RedirectIfSignedIn, RequireAuth } from './auth/RequireAuth';
 import { AppLayout } from './layout/AppLayout';
-import { RootShell, RouteError, type RouteHandle } from './layout/RootShell';
+import { RootShell, RouteError, StartingUp, type RouteHandle } from './layout/RootShell';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/RecoveryPages';
 import { RegisterPage } from './pages/auth/RegisterPage';
@@ -41,6 +41,8 @@ const router = createBrowserRouter([
   {
     element: <RootShell />,
     errorElement: <RouteError />,
+    // Shown while the first screen's code downloads.
+    hydrateFallbackElement: <StartingUp />,
     children: [
       {
         errorElement: <RouteError />,

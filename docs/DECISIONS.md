@@ -207,3 +207,10 @@ Short, dated records of decisions that shape the system. Newest last.
 
 **Limits:** asynchronous consumers linked to producers only by span links (not parent/child) appear as queue edges, not service edges; very large maps (hundreds of services) need filtering by project or service.
 
+## ADR-034 — Web app: screens loaded on demand, quick search, tabs kept in step (2026-12-01)
+
+**Context.** The web app shipped as one bundle, so the first visit downloaded every chart and table. Signing out in one tab left other tabs showing the organization's data, with a working access token, for up to 15 minutes. Finding a service meant going through Applications.
+
+**Decision.** Each screen is a lazily loaded route (React Router `lazy`); a thin bar shows while one downloads, and a route error screen offers a reload, recognising the "module not found" errors of a tab opened before an upgrade. Tabs announce sign-in and sign-out on a `BroadcastChannel` carrying only the word `signedIn` or `signedOut`; a tab that hears `signedOut` forgets its token and cached data, and a tab that hears `signedIn` restores or re-checks its session (clearing cached data if the user changed). Quick search (Ctrl+K or `/`) matches screens, active services and applications on the client from data the person may already read. Route `handle`s name each screen for the tab title and a polite screen-reader announcement; focus moves to the main content on a new screen.
+
+**Consequences.** Browsers without `BroadcastChannel` fall back to the previous behaviour (tabs learn at their next request). The sidebar polls active incidents and open anomalies once a minute per open tab — two small requests.
