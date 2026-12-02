@@ -1,0 +1,87 @@
+[
+  {"title": "Get started", "pages": [
+    "index.md",
+    "get-started/introduction.md",
+    "get-started/quickstart.md",
+    "get-started/first-service.md",
+    "get-started/concepts.md",
+    "get-started/demo-data.md"
+  ]},
+  {"title": "Using PulseOps", "pages": [
+    "product/navigating.md",
+    "product/overview.md",
+    "product/services.md",
+    "product/api-monitoring.md",
+    "product/database-monitoring.md",
+    "product/logs.md",
+    "product/traces.md",
+    "product/dependency-map.md",
+    "product/deployments.md",
+    "product/anomalies.md",
+    "product/incidents.md",
+    "product/root-cause-analysis.md",
+    "product/alerts.md",
+    "product/analytics.md"
+  ]},
+  {"title": "Administration", "pages": [
+    "admin/applications.md",
+    "admin/integration-keys.md",
+    "admin/team-and-roles.md",
+    "admin/organization.md",
+    "admin/data-retention.md",
+    "admin/audit-log.md",
+    "admin/account.md"
+  ]},
+  {"title": "Sending data", "pages": [
+    "send-data/how-ingestion-works.md",
+    "send-data/java.md",
+    "send-data/opentelemetry-sdks.md",
+    "send-data/collector.md",
+    "send-data/rest-api.md",
+    "send-data/deployments-from-ci.md",
+    "send-data/opentelemetry-mapping.md",
+    "send-data/privacy.md"
+  ]},
+  {"title": "Workflows", "pages": [
+    "workflows/onboard-an-application.md",
+    "workflows/respond-to-an-incident.md",
+    "workflows/investigate-a-slow-endpoint.md",
+    "workflows/ship-a-release-safely.md",
+    "workflows/set-up-on-call-alerts.md",
+    "workflows/rotate-a-leaked-key.md",
+    "workflows/manage-team-changes.md"
+  ]},
+  {"title": "Self-hosting", "pages": [
+    "self-hosting/architecture.md",
+    "self-hosting/install.md",
+    "self-hosting/configuration.md",
+    "self-hosting/https.md",
+    "self-hosting/email.md",
+    "self-hosting/ml-service.md",
+    "self-hosting/backups-and-upgrades.md",
+    "self-hosting/scaling.md",
+    "self-hosting/security.md",
+    "self-hosting/troubleshooting.md",
+    "self-hosting/development.md"
+  ]},
+  {"title": "Reference", "pages": [
+    "reference/api-overview.md",
+    "reference/api-auth.md",
+    "reference/api-organizations.md",
+    "reference/api-projects.md",
+    "reference/api-telemetry.md",
+    "reference/api-intelligence.md",
+    "reference/api-alerts-analytics.md",
+    "reference/ingestion-api.md",
+    "reference/permissions.md",
+    "reference/metrics.md",
+    "reference/detection-rules.md",
+    "reference/rca-rules.md",
+    "reference/error-codes.md",
+    "reference/limits.md",
+    "reference/glossary.md",
+    "reference/faq.md",
+    "reference/known-limitations.md",
+    "reference/release-notes.md"
+  ]}
+]

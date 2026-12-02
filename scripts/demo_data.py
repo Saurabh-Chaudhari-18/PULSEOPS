@@ -692,6 +692,16 @@ class Api:
             raise SystemExit("Cannot reach PulseOps at %s (%s). Is the backend running? "
                              "Pass --url if it is on another port." % (self.base, e.reason))
 
+    def reachable(self):
+        """Any HTTP answer will do: through the Docker web container /actuator is not forwarded."""
+        try:
+            urllib.request.urlopen(self.base + "/actuator/health", timeout=10).read()
+        except urllib.error.HTTPError:
+            pass
+        except urllib.error.URLError as e:
+            raise SystemExit("Cannot reach PulseOps at %s (%s). Is it running? "
+                             "Pass --url if it is on another address." % (self.base, e.reason))
+
     def ingest(self, path, key, payload, content_type="application/x-protobuf"):
         body = gzip.compress(payload)
         for attempt in range(6):
@@ -890,7 +900,7 @@ def main():
     history = max(30, min(args.history_minutes, 1440))
 
     api = Api(args.url)
-    api.call("GET", "/actuator/health")
+    api.reachable()
     print("PulseOps is up at %s" % args.url)
     o, keys, services, last_seen = setup(api)
 

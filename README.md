@@ -69,11 +69,13 @@ Runs on an 8 GB machine without Docker: PostgreSQL, the backend, the ML service 
 | `scripts/` | Development helpers (bootstrap, status, migration verification) |
 | `examples/` | Sample instrumented application |
 | `performance/` | Load-test plan |
-| `docs/` | Product, architecture, security, API, database, decisions, status, known issues |
+| `docs/` | The user guide (`guide/`, built into `site/index.html`); product, architecture, security, API, database, decisions, status, known issues |
 
 ## Documentation
 
-[PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [API](docs/API.md) · [Database](docs/DATABASE.md) · [Development](docs/DEVELOPMENT.md) · [Deployment](docs/DEPLOYMENT.md) · [Performance](docs/PERFORMANCE.md) · [Decisions](docs/DECISIONS.md) · [Implementation status](docs/IMPLEMENTATION_STATUS.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Contributing](CONTRIBUTING.md)
+**User guide:** open [`docs/site/index.html`](docs/site/index.html) in a browser (it works straight from disk, no server needed), or read the same pages on GitHub in [`docs/guide`](docs/guide/index.md). It covers getting started, every screen, administration, sending data from any language, step-by-step workflows, self-hosting and the full API reference. Rebuild it after editing a page with `python scripts/build_docs.py`.
+
+**Engineering documents:** [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [API](docs/API.md) · [Database](docs/DATABASE.md) · [Development](docs/DEVELOPMENT.md) · [Deployment](docs/DEPLOYMENT.md) · [Performance](docs/PERFORMANCE.md) · [Decisions](docs/DECISIONS.md) · [Implementation status](docs/IMPLEMENTATION_STATUS.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Contributing](CONTRIBUTING.md)
 
 ## Security
 

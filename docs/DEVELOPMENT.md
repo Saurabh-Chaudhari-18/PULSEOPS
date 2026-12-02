@@ -196,3 +196,14 @@ It signs in as `demo@example.com`, creates (or reuses) the applications **Shop**
 
 Options: `--history-minutes` (30–1440), `--live-minutes` (0 = history only). Running it again continues where the last run stopped: only the gap since the last data is filled (no minute is counted twice) and the payment-service release numbers continue. The script refuses any address other than this machine.
 
+## User documentation
+
+The user guide lives in `docs/guide` as Markdown (readable on GitHub), ordered by `docs/guide/nav.json`, and is built into one self-contained page:
+
+```powershell
+python scripts\build_docs.py           # writes docs/site/index.html
+python scripts\build_docs.py --check   # also fails on broken links, unknown anchors or pages missing from nav.json
+```
+
+Standard library only. Commit the rebuilt `docs/site/index.html` with the page changes; CI checks the links and that the committed site matches its sources. Pages can use GitHub callouts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), `<kbd>` and `:::cards` link blocks. When a feature changes, update its page in the same commit.
+
