@@ -386,6 +386,98 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 
+-- V18 SLOs: tenant-isolated; latency objectives need a threshold; burn-rate rules need their SLO.
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000a';
+INSERT INTO slos (id, organization_id, project_id, service_id, name, objective, target_percent, window_days)
+ VALUES ('70000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',
+         '30000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-00000000000a','Checkout availability',
+         'availability',99.9,30);
+INSERT INTO alert_rules (organization_id, project_id, service_id, name, metric, operator, threshold, window_seconds,
+                         severity, slo_id)
+ VALUES ('20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000001',
+         '40000000-0000-0000-0000-00000000000a','Checkout: fast burn','slo_burn_rate','gte',14.4,3600,'high',
+         '70000000-0000-0000-0000-000000000001');
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO slos (organization_id, project_id, service_id, name, objective, target_percent, window_days)
+     VALUES ('20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000001',
+             '40000000-0000-0000-0000-00000000000a','No threshold','latency',95,30);
+    RAISE EXCEPTION 'latency SLO without a threshold accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO alert_rules (organization_id, name, metric, operator, threshold, severity)
+     VALUES ('20000000-0000-0000-0000-00000000000a','Orphan burn','slo_burn_rate','gte',6,'medium');
+    RAISE EXCEPTION 'burn-rate rule without an SLO accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO slos (organization_id, project_id, service_id, name, objective, target_percent, window_days)
+     VALUES ('20000000-0000-0000-0000-00000000000b','30000000-0000-0000-0000-000000000002',
+             '40000000-0000-0000-0000-00000000000b','Evil','availability',99,30);
+    RAISE EXCEPTION 'RLS breach: SLO written into another tenant';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $$;
+DELETE FROM slos WHERE id = '70000000-0000-0000-0000-000000000001';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM alert_rules WHERE name = 'Checkout: fast burn') <> 0 THEN
+    RAISE EXCEPTION 'deleting an SLO left its burn-rate rule behind';
+  END IF;
+END $$;
+INSERT INTO slos (organization_id, project_id, service_id, name, objective, target_percent, latency_threshold_ms,
+                  window_days, http_method, route_template)
+ VALUES ('20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000001',
+         '40000000-0000-0000-0000-00000000000a','Checkout latency','latency',95,500,7,'POST','/api/checkout');
+COMMIT;
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000b';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM slos) <> 0 THEN RAISE EXCEPTION 'RLS breach: SLOs cross-tenant'; END IF;
+END $$;
+COMMIT;
+
+-- V19 error tracking: issues and their counts are tenant-isolated; fingerprints are constrained.
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000a';
+INSERT INTO error_issues (id, organization_id, project_id, service_id, fingerprint, kind, title, first_seen_at, last_seen_at)
+ VALUES ('71000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',
+         '30000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-00000000000a',
+         '0123456789abcdef0123456789abcdef','exception','IllegalStateException: boom',now(),now());
+INSERT INTO error_issue_counts (organization_id, issue_id, bucket_start, occurrences)
+ VALUES ('20000000-0000-0000-0000-00000000000a','71000000-0000-0000-0000-000000000001',date_trunc('hour', now()),3);
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO error_issues (organization_id, project_id, service_id, fingerprint, kind, title, first_seen_at, last_seen_at)
+     VALUES ('20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000001',
+             '40000000-0000-0000-0000-00000000000a','not-a-fingerprint','log','x',now(),now());
+    RAISE EXCEPTION 'invalid fingerprint accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE error_issues SET status = 'resolved' WHERE id = '71000000-0000-0000-0000-000000000001';
+    RAISE EXCEPTION 'resolved issue without a resolution time accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO error_issues (organization_id, project_id, service_id, fingerprint, kind, title, first_seen_at, last_seen_at)
+     VALUES ('20000000-0000-0000-0000-00000000000b','30000000-0000-0000-0000-000000000002',
+             '40000000-0000-0000-0000-00000000000b','0123456789abcdef0123456789abcdef','log','evil',now(),now());
+    RAISE EXCEPTION 'RLS breach: error issue written into another tenant';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $$;
+COMMIT;
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000b';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM error_issues) + (SELECT count(*) FROM error_issue_counts) <> 0 THEN
+    RAISE EXCEPTION 'RLS breach: error issues cross-tenant';
+  END IF;
+END $$;
+COMMIT;
+
 -- V17 job leases: one holder at a time; an expired lease can be taken over.
 INSERT INTO job_leases (name, holder, acquired_at, expires_at) VALUES ('verify-job', 'a', now(), now() + interval '1 minute');
 DO $$ DECLARE taken int; BEGIN

@@ -72,6 +72,28 @@ Several pools of one service are added together.
 | **Threads** | `jvm.thread.count` |
 | **Loaded classes** | `jvm.class.count` |
 
+## Service levels
+
+| Measure | Definition |
+|---|---|
+| **Good request** | Availability SLO: not answered 5xx. Latency SLO: finished within the threshold. |
+| **SLI**, **Good requests** | Good requests ÷ all requests in the SLO's window |
+| **Error budget** | The share allowed to be bad: 100% − target. 99.9% allows 0.1%. |
+| **Error budget left** | 1 − bad requests ÷ (error budget × all requests). Below 0: the objective is missed. |
+| **Burn rate** | (Bad ÷ all requests over a period) ÷ error budget. 1× spends the budget exactly by the end of the window. |
+| **Budget lasts** | Budget left × window ÷ the last six hours' burn rate |
+
+Latency SLOs count from the same histograms as request percentiles, with the threshold on a bucket bound, so the count of fast requests is exact.
+
+## Errors
+
+| Measure | Definition |
+|---|---|
+| **Issue** | Error lines with the same fingerprint in one service: exception type and top three application frames, or logger and message shape |
+| **Events** | Error lines of an issue in the period |
+| **New** | First seen in the period |
+| **Regressed** | Resolved, then happened again |
+
 ## Time buckets
 
 Charts plot evenly spaced points. The step is chosen so a chart has at most 360 points:

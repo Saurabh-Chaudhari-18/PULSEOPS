@@ -81,6 +81,19 @@ Every limit in one place. Limits marked *configurable* can be changed by the ope
 | Alert delivery attempts | 3 within 24 hours |
 | Webhook timeout | 5 seconds (`PULSEOPS_WEBHOOK_TIMEOUT`) |
 
+## Service levels and errors
+
+| Item | Value |
+|---|---|
+| SLO target | 50% to 99.999% |
+| SLO window | 7, 14, 28 or 30 days, and no longer than metrics retention |
+| SLO health refresh | At most once a minute per SLO |
+| Error issue title, place | 300 characters |
+| Error sample message, stack trace | 4,000 and 16,000 characters |
+| Recent occurrences shown | 20 |
+| Error list range | 31 days; up to 100 issues per page |
+| Earlier days compared by detection | Yesterday and 7 days ago, 15 usable minutes each, both must agree |
+
 ## Retention
 
 | Data | Default | Range |

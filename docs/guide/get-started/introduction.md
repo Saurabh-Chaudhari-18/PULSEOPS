@@ -11,6 +11,7 @@ PulseOps puts those answers in one place:
 - **Is anything broken?** The [Overview](../product/overview.md) lists the services that need attention, worst first, and the sidebar shows how many incidents are active.
 - **Since when, and how bad?** [Anomaly detection](../product/anomalies.md) compares every service with its own recent behaviour and says, in words, what moved and by how much.
 - **What changed?** [Deployments](../product/deployments.md) are detected automatically from the version your services report, and every chart marks them.
+- **Are we keeping our promises?** [Service levels](../product/service-levels.md) track objectives such as *99.9% of checkout requests succeed* and how much error budget is left; [Errors](../product/errors.md) groups every exception into issues with an owner and a status.
 - **Where do I look first?** Each [incident](../product/incidents.md) gathers the slowest and failing traces, error logs and slowest database statements of its period, and [root cause analysis](../product/root-cause-analysis.md) ranks hypotheses such as *slow database queries*, *failing downstream dependency* or *deployment of version 2.5.0*, each with the numbers behind it and the steps to confirm it.
 
 ## How it works
@@ -45,7 +46,9 @@ PulseOps puts those answers in one place:
 | Logs and traces | Searchable logs with a volume chart; trace search and a span waterfall; logs, traces and database calls linked to each other |
 | Dependency map | Which services call which, and which databases, queues and outside APIs they depend on, with traffic, failures and latency per connection |
 | Deployments | Versions detected from telemetry, announced by pipelines or recorded by hand; marked on charts and used in analysis |
-| Intelligence | Anomaly detection, automatic incidents, root-cause hypotheses, similar past incidents |
+| Errors | Exceptions and error lines grouped into issues; new and regressed issues per release; resolve, ignore, assign |
+| Service levels | Availability and latency objectives, error budgets, burn rates and burn-rate alerts |
+| Intelligence | Anomaly detection that knows daily and weekly patterns, automatic incidents, root-cause hypotheses, similar past incidents |
 | Alerts | Threshold rules on services or incidents; email, Slack and webhook delivery with retries and history |
 | Analytics | Organization-wide traffic, slowest endpoints, time to acknowledge and resolve, reliability per service |
 | Administration | Four roles, an audit log, data retention per data type, multi-organization accounts |
@@ -55,7 +58,7 @@ PulseOps puts those answers in one place:
 Being clear about limits saves you time:
 
 - **No infrastructure monitoring.** PulseOps watches applications through their telemetry. It does not collect host, Kubernetes or network metrics on its own.
-- **No seasonality.** Detection compares with the last few hours, not with "the same time last week", so a normal daily traffic pattern can look unusual. See [detection rules](../reference/detection-rules.md).
+- **Daily and weekly patterns need a week of history.** Detection compares with the same time yesterday and a week ago, so a normal morning ramp-up is not reported, but only once a service has that history. Other cycles (monthly batches, holidays) are not learned. See [detection rules](../reference/detection-rules.md#daily-and-weekly-patterns).
 - **No gRPC or JSON OTLP.** OpenTelemetry data must use OTLP/HTTP with protobuf encoding (the default for most exporters).
 - **No email invitations.** A person needs a PulseOps account before an owner or admin can add them.
 - **Measured load numbers are not published yet.** It is built for small and medium installations and runs on an 8 GB machine.

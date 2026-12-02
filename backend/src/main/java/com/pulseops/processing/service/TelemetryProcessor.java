@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import com.pulseops.common.config.PulseOpsProperties;
 import com.pulseops.common.tenancy.TenantContext;
 import com.pulseops.deployment.service.DeploymentService;
+import com.pulseops.errors.service.ErrorIssueService;
 import com.pulseops.integration.service.TelemetryReceptionRecorder;
 import com.pulseops.processing.model.EventType;
 import com.pulseops.processing.model.IngestBatch;
@@ -47,6 +48,7 @@ public class TelemetryProcessor implements SmartLifecycle {
     private final TelemetryReceptionRecorder reception;
     private final TransactionTemplate tx;
     private final DeploymentService deployments;
+    private final ErrorIssueService errorIssues;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong processed = new AtomicLong();
     private final AtomicLong failed = new AtomicLong();
@@ -54,7 +56,8 @@ public class TelemetryProcessor implements SmartLifecycle {
     private ExecutorService pool;
 
     public TelemetryProcessor(PulseOpsProperties props, TelemetryStore store, TelemetryReceptionRecorder reception,
-                              TransactionTemplate tx, DeploymentService deployments) {
+                              TransactionTemplate tx, DeploymentService deployments, ErrorIssueService errorIssues) {
+        this.errorIssues = errorIssues;
         this.queue = new ArrayBlockingQueue<>(Math.max(1, props.ingest().queueCapacity()));
         this.workers = Math.max(1, props.ingest().workerThreads());
         this.store = store;
@@ -72,13 +75,13 @@ public class TelemetryProcessor implements SmartLifecycle {
     public void process(IngestBatch batch) {
         TenantContext.clear();
         TenantContext.setOrganizationId(batch.organizationId());
+        List<TelemetryEvent> errors = batch.events().stream()
+                .filter(e -> e.type() == EventType.ERROR)
+                .toList();
         try {
             tx.executeWithoutResult(status -> {
                 store.saveEvents(batch);
                 store.mergeApiMetrics(batch, ApiMetricAggregator.aggregate(batch.requestsForAggregation()));
-                List<TelemetryEvent> errors = batch.events().stream()
-                        .filter(e -> e.type() == EventType.ERROR)
-                        .toList();
                 store.saveErrorLogs(batch, errors);
                 store.saveSpans(batch);
                 store.saveLogs(batch);
@@ -89,6 +92,7 @@ public class TelemetryProcessor implements SmartLifecycle {
             });
             processed.incrementAndGet();
             observeRelease(batch);
+            recordErrors(batch, errors);
         } catch (RuntimeException e) {
             failed.incrementAndGet();
             log.error("Failed to process telemetry batch {} ({} items) for service {}", batch.batchId(),
@@ -111,6 +115,24 @@ public class TelemetryProcessor implements SmartLifecycle {
                     batch.serviceId(), batch.release(), batch.receivedAt()));
         } catch (RuntimeException e) {
             log.warn("Could not record version {} of service {}: {}", batch.release().version(), batch.serviceId(),
+                    e.toString());
+        }
+    }
+
+    /**
+     * Error issues (ADR-036) are counted in their own transaction after the telemetry is stored, so
+     * a problem there can never cost the batch its telemetry; the log lines keep their fingerprint.
+     */
+    private void recordErrors(IngestBatch batch, List<TelemetryEvent> errors) {
+        boolean anyError = !errors.isEmpty()
+                || batch.logs().stream().anyMatch(l -> "ERROR".equals(l.level()) || "FATAL".equals(l.level()));
+        if (!anyError) {
+            return;
+        }
+        try {
+            tx.executeWithoutResult(status -> errorIssues.record(batch, errors));
+        } catch (RuntimeException e) {
+            log.warn("Could not count error issues of batch {} for service {}: {}", batch.batchId(), batch.serviceId(),
                     e.toString());
         }
     }

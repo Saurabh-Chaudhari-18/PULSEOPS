@@ -85,4 +85,31 @@ class AnomalyUnitTest {
                 .isEqualTo("only N usable points in the evaluation window, N needed");
         assertThat(AnomalyDetectionJob.skipCategory(null)).isEqualTo("unspecified");
     }
+
+    @Test
+    void earlierDaysAreTheSameClockWindowWidenedByTheMargin() {
+        Instant start = Instant.parse("2026-12-02T09:55:00Z");
+        Instant end = Instant.parse("2026-12-02T10:00:00Z");
+        List<Instant[]> windows = SeriesBuilder.seasonalWindows(start, end);
+        assertThat(windows).hasSize(2);
+        assertThat(windows.get(0)[0]).isEqualTo(Instant.parse("2026-12-01T09:40:00Z"));
+        assertThat(windows.get(0)[1]).isEqualTo(Instant.parse("2026-12-01T10:15:00Z"));
+        assertThat(windows.get(1)[0]).isEqualTo(Instant.parse("2026-11-25T09:40:00Z"));
+        assertThat(SeriesBuilder.minutes(windows.get(1)[0], windows.get(1)[1])).hasSize(35);
+    }
+
+    @Test
+    void earlierDaysAreAttachedToTheMatchingSeriesOnly() {
+        List<Instant> minutes = SeriesBuilder.minutes(T0, T0.plusSeconds(120));
+        List<Built> built = SeriesBuilder.requests(SVC, "service", minutes,
+                Map.of(T0, new RequestMinute(60, 0, 20.0, new long[]{0, 0, 0, 0, 60})));
+        String rateKey = built.get(0).ref().key();
+        MlClient.Point earlier = new MlClient.Point(T0.minusSeconds(86_400), 2.0, 120L);
+
+        List<Built> out = SeriesBuilder.withSeasonal(built, Map.of(rateKey, List.of(List.of(earlier))));
+
+        assertThat(out.get(0).series().seasonal()).containsExactly(List.of(earlier));
+        assertThat(out.get(1).series().seasonal()).isEmpty();
+        assertThat(out.get(0).series().points()).isEqualTo(built.get(0).series().points());
+    }
 }

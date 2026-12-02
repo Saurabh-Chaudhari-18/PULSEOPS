@@ -20,6 +20,8 @@ PulseOps collects traces, logs, metrics and database calls from the applications
 - [Incidents](product/incidents.md) — How related problems are grouped, worked on and resolved.
 - [Root cause analysis](product/root-cause-analysis.md) — How PulseOps ranks likely causes and what the confidence means.
 - [Alerts](product/alerts.md) — Rules, channels and the notifications they send.
+- [Service levels](product/service-levels.md) — Objectives, error budgets and burn-rate alerts.
+- [Errors](product/errors.md) — Every exception grouped into issues you resolve, ignore and assign.
 :::
 
 ## Connect and operate

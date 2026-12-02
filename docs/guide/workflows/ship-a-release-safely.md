@@ -28,7 +28,8 @@ This is when most bad releases show themselves. Watch:
 | Server error rate | Performance tab | It moves at the marker, even slightly |
 | p95 latency | Performance tab | It steps up at the marker and stays up |
 | A single endpoint | **Endpoints**, sorted by **Most errors** or **Slowest (p95)** | One endpoint changed much more than the rest |
-| New error messages | **Observe → Logs**, service filter, level ERROR | A message you haven't seen before |
+| New errors | **Observe → Errors**, the service, sorted by **Newest issues** | Any issue marked **New** or **Regressed** since the deploy |
+| Error budget | **Insights → Service levels** | The burn rate jumps at the marker |
 | Database | Database tab, sorted by **Most total time** | A new statement at the top, or many more calls per request |
 
 If anomaly detection finds something, the incident's root-cause analysis checks deployments from an hour before the problem to 15 minutes after it. A deployment within 15 minutes of the start gets more weight. See [RCA rules: recent deployment](../reference/rca-rules.md#recent-deployment).

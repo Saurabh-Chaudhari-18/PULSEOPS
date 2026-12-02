@@ -34,6 +34,7 @@ A finding needs **all** of the following:
 2. **A sustained change.** The *median* of the last five minutes must move, so one bad minute never triggers it; most of the window has to agree.
 3. **A change that matters.** Minimum practical changes stop tiny wobbles on very stable services: for example latency must rise by at least 50 ms **and** to at least 1.5× usual; errors must rise by 2 percentage points with at least 5 failed requests. All the minimums are in [Detection rules](../reference/detection-rules.md).
 4. **Enough history.** At least 30 usable baseline minutes. Until then the series is reported as *not judged yet*.
+5. **Not usual for this time of day.** PulseOps also looks at the same time yesterday and a week ago. If the value is normal for this time on *both* days, it is a daily or weekly pattern, not a problem, and nothing is reported. A finding that survives this check says so: *also unusual for this time of day (usually 410 ms)*. One earlier day alone never suppresses a finding, so a repeat of yesterday's outage is still reported.
 
 Minutes with fewer than 3 requests are ignored for latency, so a quiet night does not produce noise. For request rate, a minute with no requests counts as zero, because silence is exactly what a drop looks like.
 
@@ -49,7 +50,7 @@ Minutes with fewer than 3 requests are ignored for latency, so a quiet night doe
 
 ## The Anomalies screen
 
-**Respond → Anomalies** starts with a line about detection itself, for example *Detection runs every minute, last 20 seconds ago: 42 series checked, 3 not judged yet (insufficient history)*. If the ML service cannot be reached it says *The last detection run failed* instead, and no anomalies are found until it is back.
+**Respond → Anomalies** starts with a line about detection itself, for example *Detection runs every minute, last 20 seconds ago: 42 series checked, 3 not judged yet (insufficient history), 2 changed but are usual for this time of day*. If the ML service cannot be reached it says *The last detection run failed* instead, and no anomalies are found until it is back.
 
 Filters: **Status** (*Active*, *Recovered*, *Dismissed*, *All*), **Minimum severity**, service, and the time range.
 
@@ -74,7 +75,7 @@ If an anomaly is not a problem (a planned load test, a known maintenance window)
 
 ## Known limits
 
-- **No daily or weekly patterns.** A normal morning traffic ramp can look like a spike against a quiet night. If that is noisy for you, use a lower sensitivity (`PULSEOPS_ANOMALY_SENSITIVITY=low`).
+- **Daily and weekly patterns need history.** A change that is usual for this time of day on both of the last two comparable days (yesterday and a week ago) is not reported, so a normal morning ramp-up stays quiet once a service has a week of data. Before that, a ramp can look like a spike against a quiet night. If that is noisy for you, use a lower sensitivity (`PULSEOPS_ANOMALY_SENSITIVITY=low`).
 - **A problem that lasts for hours becomes the new normal.** After about 90 minutes it starts to dominate the baseline and is no longer reported as unusual. Incidents already opened stay open.
 - **Detection needs the ML service.** When it is down, nothing is detected and incidents are not auto-resolved; the status line says so.
 

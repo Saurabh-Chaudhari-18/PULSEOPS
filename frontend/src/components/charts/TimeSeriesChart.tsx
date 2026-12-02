@@ -56,6 +56,8 @@ export function TimeSeriesChart({
   height = 190,
   emptyText = 'No data in this period.',
   markers = [],
+  yDomain = [0, 'auto'],
+  guides = [],
 }: {
   title: string;
   rows: ChartRow[];
@@ -64,6 +66,10 @@ export function TimeSeriesChart({
   height?: number;
   emptyText?: string;
   markers?: ChartMarker[];
+  /** Y-axis range; the default starts at zero. Use ['auto', 'auto'] for values that can go negative. */
+  yDomain?: [number | 'auto' | 'dataMin', number | 'auto' | 'dataMax'];
+  /** Horizontal lines with a label, such as a target or zero. */
+  guides?: { y: number; label: string }[];
 }) {
   const [asTable, setAsTable] = useState(false);
   const spanMs = rows.length > 1 ? rows[rows.length - 1].t - rows[0].t : 0;
@@ -193,7 +199,7 @@ export function TimeSeriesChart({
                 axisLine={false}
                 tickLine={false}
                 width={64}
-                domain={[0, 'auto']}
+                domain={yDomain}
                 allowDecimals
               />
               <Tooltip
@@ -201,6 +207,16 @@ export function TimeSeriesChart({
                 cursor={{ stroke: chartInk.axis, strokeWidth: 1 }}
                 isAnimationActive={false}
               />
+              {guides.map((g) => (
+                <ReferenceLine
+                  key={`guide-${g.y}-${g.label}`}
+                  y={g.y}
+                  stroke={chartInk.marker}
+                  strokeDasharray="2 3"
+                  ifOverflow="extendDomain"
+                  label={{ value: g.label, position: 'insideBottomRight', fontSize: 10, fill: chartInk.marker }}
+                />
+              ))}
               {visibleMarkers.map((m) => (
                 <ReferenceLine
                   key={`${m.t}-${m.label}`}

@@ -48,6 +48,7 @@ Create channels first, then attach them to rules. **Channels → New channel**:
 | **Database p95** | ms | The service's database p95 crosses it |
 | **No requests at all** | — | A service that has sent data before receives **no** requests in the window |
 | **Incident opened** | — | An incident at or above the rule's severity opens (no threshold or window) |
+| **SLO burn rate** | × | An [SLO](service-levels.md) spends its error budget at least this many times too fast over the window **and** over a twelfth of it (at least 5 minutes). Choose the SLO instead of services. |
 
 The rule list shows each rule in words (*p95 latency above 1000 ms over 5 min*), its scope, channels, whether it is **firing** or **Quiet**, and when it was last evaluated.
 
@@ -104,6 +105,7 @@ The body adds when it started (and, when recovered, when it ended and after how 
 | *p95 latency above* your target *over 10 min*, for user-facing services | Your promise to users |
 | *No requests at all over 5 min*, for critical services | A service that silently stopped receiving traffic |
 | *Availability below 99.5% over 1 h*, for your most important service | A slower-moving reliability signal |
+| *SLO burn rate*: the recommended pair on your most important [SLO](service-levels.md) | Pages early for fast burns, warns about slow leaks, and stops soon after it's over |
 
 The [Set up on-call alerts](../workflows/set-up-on-call-alerts.md) workflow walks through it.
 

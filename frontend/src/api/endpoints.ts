@@ -22,6 +22,12 @@ import type {
   NotificationChannel,
   Reliability,
   RetentionType,
+  SloDetail,
+  ErrorIssueDetail,
+  ErrorIssueList,
+  ErrorIssueUpdate,
+  SloInput,
+  SloList,
   TraceDetail,
   TracePage,
   Credential,
@@ -313,4 +319,32 @@ export const deploymentApi = {
 export const topologyApi = {
   map: (orgId: string, range: Range, projectId?: string, serviceId?: string) =>
     api.get<DependencyMap>(`${org(orgId)}/dependencies`, { query: { ...range, projectId, serviceId } }),
+};
+
+export const sloApi = {
+  list: (orgId: string, serviceId?: string) => api.get<SloList>(`${org(orgId)}/slos`, { query: { serviceId } }),
+  get: (orgId: string, id: string) => api.get<SloDetail>(`${org(orgId)}/slos/${id}`),
+  create: (orgId: string, input: SloInput) => api.post<SloDetail>(`${org(orgId)}/slos`, input),
+  update: (orgId: string, id: string, input: SloInput) => api.put<SloDetail>(`${org(orgId)}/slos/${id}`, input),
+  remove: (orgId: string, id: string) => api.delete<void>(`${org(orgId)}/slos/${id}`),
+  recommendedAlerts: (orgId: string, id: string, channelIds: string[]) =>
+    api.post<SloDetail>(`${org(orgId)}/slos/${id}/recommended-alerts`, { channelIds }),
+};
+
+export interface ErrorQuery {
+  from: string;
+  to: string;
+  status: string;
+  serviceId?: string;
+  q?: string;
+  sort?: string;
+  page?: number;
+}
+
+export const errorApi = {
+  list: (orgId: string, query: ErrorQuery) =>
+    api.get<ErrorIssueList>(`${org(orgId)}/errors`, { query: { ...query, size: 50 } }),
+  get: (orgId: string, id: string) => api.get<ErrorIssueDetail>(`${org(orgId)}/errors/${id}`),
+  update: (orgId: string, id: string, update: ErrorIssueUpdate) =>
+    api.patch<ErrorIssueDetail>(`${org(orgId)}/errors/${id}`, update),
 };

@@ -317,6 +317,30 @@ Under `/api/v1/organizations/{orgId}/analytics`, same `from`/`to`/`step` rules a
 | `GET /incidents?from&to&step` | Incidents detected in the period: opened, automatic, resolved, active now, by severity; time to acknowledge and to resolve (average and median seconds, with counts); opened/resolved per step; services most involved; anomalies by metric (serious = high/critical); most common leading root-cause hypotheses; alert rules that fired most, with average firing duration |
 | `GET /reliability?from&to&projectId` | Per service: requests, availability (share not answered 5xx; null without traffic), error rate, p95, incidents and anomalies in the period — least available first |
 
+## Service level objectives (JWT) — ADR-035
+
+Under `/api/v1/organizations/{orgId}/slos`. Reading needs `telemetry.read`; changing needs `project.manage`; adding the recommended alerts needs `alert.manage`.
+
+| Endpoint | Returns |
+|---|---|
+| `GET ?projectId&serviceId` | `{slos, latencyThresholds, windows}`. Each SLO: `id, name, description, projectId, projectName, serviceId, serviceName, objective` (`availability`/`latency`), `objectiveText`, `targetPercent`, `latencyThresholdMs`, `windowDays`, `httpMethod`, `routeTemplate`, `alertRules`, `createdAt`, `updatedAt` and `health`: `status` (`healthy`, `at_risk`, `breached`, `no_data`), `windowStart`, `windowEnd`, `dataSince`, `validRequests`, `badRequests`, `sli` (0–1), `budgetRemaining` (1 untouched, ≤ 0 spent), `badRequestsLeft`, `burnRate1h`, `burnRate6h`, `burnRate24h`, `hoursToExhaustion` (at the 6-hour rate) |
+| `GET /{id}` | `{slo, stepSeconds, series, alertRules}`: points every hour (7/14-day windows) or 6 hours (28/30) with `validRequests`, `badRequests`, `sli` and the cumulative `budgetRemaining`; the burn-rate rules attached |
+| `POST` (201), `PUT /{id}` | Body `{name, description?, serviceId, objective, targetPercent (50–99.999, ≤ 3 decimals), latencyThresholdMs? (a latency histogram bound, required for latency), windowDays (7, 14, 28, 30), httpMethod?, routeTemplate?}` (method and route together or neither). Audited `slo.created` / `slo.updated`. 400 `INVALID_NAME` / `SERVICE_REQUIRED` / `INVALID_OBJECTIVE` / `INVALID_TARGET` / `INVALID_THRESHOLD` / `INVALID_WINDOW` / `INVALID_ENDPOINT` / `INVALID_METHOD`; 404 `SERVICE_NOT_FOUND`; 409 `SLO_NAME_TAKEN` |
+| `DELETE /{id}` | 204; its burn-rate rules and their history go with it. Audited `slo.deleted` |
+| `POST /{id}/recommended-alerts` `{channelIds}` | 201 + detail: creates "<name>: fast burn" (`slo_burn_rate` ≥ 14.4 over 1 h, high) and "<name>: slow burn" (≥ 6 over 6 h, medium) |
+
+Burn-rate alert rules use `metric: slo_burn_rate` with `sloId` (the SLO decides the service; `serviceId`/`projectId` are ignored) and a threshold in × (0–1000). They fire when the rate over the window and over a twelfth of it (at least 5 minutes) are both at or above the threshold. 400 `SLO_REQUIRED`; 404 `SLO_NOT_FOUND`.
+
+## Error tracking (JWT) — ADR-036
+
+Under `/api/v1/organizations/{orgId}/errors`. Reading needs `telemetry.read`; triage needs `incident.manage`.
+
+| Endpoint | Returns |
+|---|---|
+| `GET ?from&to&serviceId&projectId&status&q&sort&page&size` | Issues with occurrences in the period (default the last 24 h, ≤ 31 days, widened to whole hours): `{from, to, totals {unresolved, newIssues, regressed, events}, issues, total, page, size}`. `status` = `unresolved` (default), `resolved`, `ignored`, `all`; `q` searches title, type and place (≤ 200 chars); `sort` = `last_seen` (default), `events`, `first_seen`; `size` ≤ 100 (default 50). Each issue: `id, serviceId, serviceName, projectId, projectName, kind` (`exception`/`log`), `exceptionType, title, culprit` (top application frame or logger), `status, occurrences` (all time), `events` (in the period), `firstSeenAt, lastSeenAt, firstVersion, lastVersion, resolvedAt, regressedAt, regressions, isNew, assigneeId, assigneeName, trend` (24 counts over the period) |
+| `GET /{id}?from&to` | `{issue, fingerprint, sampleMessage, sampleStackTrace, sampleTraceId, resolvedBy, resolvedByName, from, to, series, occurrences}`: hourly counts (default the last 7 days) and the 20 newest raw occurrences still kept (time, level, message, logger, trace and span ids). 404 `ISSUE_NOT_FOUND` |
+| `PATCH /{id}` `{status?, assigneeId?, unassign?}` | Updated detail. Resolving records who and when; a resolved issue that happens again reopens by itself (regression). Audited `error_issue.updated`. 400 `INVALID_STATUS` / `ASSIGNEE_NOT_MEMBER` |
+
 ## Deployments (JWT) — ADR-031
 
 | Endpoint | Permission | Notes |

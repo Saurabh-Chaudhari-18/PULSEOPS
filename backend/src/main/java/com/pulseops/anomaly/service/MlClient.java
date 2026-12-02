@@ -35,8 +35,13 @@ public class MlClient {
     public record Point(Instant t, Double v, Long n) {
     }
 
+    /** {@code seasonal}: per earlier day, the same metric around the same time of day; omitted when empty. */
     public record Series(String key, String metric, @JsonProperty("step_seconds") int stepSeconds,
-                         List<Point> points) {
+                         List<Point> points, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<List<Point>> seasonal) {
+
+        public Series(String key, String metric, int stepSeconds, List<Point> points) {
+            this(key, metric, stepSeconds, points, List.of());
+        }
     }
 
     public record DetectRequest(List<Series> series, @JsonProperty("evaluation_points") int evaluationPoints,
@@ -47,13 +52,15 @@ public class MlClient {
                           String severity, double score, double observed, double expected, double spread,
                           @JsonProperty("window_start") Instant windowStart,
                           @JsonProperty("window_end") Instant windowEnd,
-                          @JsonProperty("baseline_points") int baselinePoints, String reason, String detector) {
+                          @JsonProperty("baseline_points") int baselinePoints, String reason, String detector,
+                          @JsonProperty("seasonal_expected") Double seasonalExpected) {
     }
 
     public record Skipped(String key, String reason) {
     }
 
-    public record DetectResponse(List<Finding> anomalies, List<Skipped> skipped, int evaluated) {
+    public record DetectResponse(List<Finding> anomalies, List<Skipped> skipped, int evaluated,
+                                 @JsonProperty("seasonal_normal") Integer seasonalNormal) {
     }
 
     public DetectResponse detect(DetectRequest request) {

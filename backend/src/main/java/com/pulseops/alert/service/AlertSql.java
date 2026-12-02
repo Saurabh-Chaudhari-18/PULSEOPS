@@ -12,6 +12,7 @@ final class AlertSql {
             SELECT r.id, r.name, r.description, r.metric, r.operator, r.threshold, r.window_seconds, r.severity,
                    r.enabled, r.min_requests, r.notify_on_resolve, r.project_id, p.name AS project_name,
                    r.service_id, s.name AS service_name, r.last_evaluated_at, r.created_at, r.updated_at,
+                   r.slo_id, sl.name AS slo_name,
                    (SELECT count(*) FROM alert_events e WHERE e.rule_id = r.id AND e.state = 'firing') AS firing,
                    (SELECT coalesce(json_agg(json_build_object('id', c.id, 'name', c.name, 'type', c.type)
                                              ORDER BY c.name), '[]'::json)
@@ -20,6 +21,7 @@ final class AlertSql {
             FROM alert_rules r
             LEFT JOIN projects p ON p.id = r.project_id
             LEFT JOIN services s ON s.id = r.service_id
+            LEFT JOIN slos sl ON sl.id = r.slo_id
             WHERE r.organization_id = ?
             """;
 
@@ -29,19 +31,20 @@ final class AlertSql {
     /** org, rule. */
     static final String GET_RULE = RULE_VIEW + " AND r.id = ?";
 
-    /** org, project, service, name, description, metric, operator, threshold, window, severity, enabled, min, resolve, user. */
+    /** org, project, service, name, description, metric, operator, threshold, window, severity, enabled, min, resolve, user, slo. */
     static final String INSERT_RULE = """
             INSERT INTO alert_rules (organization_id, project_id, service_id, name, description, metric, operator,
                                      threshold, window_seconds, severity, enabled, min_requests, notify_on_resolve,
-                                     created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     created_by, slo_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING id
             """;
 
-    /** project, service, name, description, metric, operator, threshold, window, severity, enabled, min, resolve, id, org. */
+    /** project, service, name, description, metric, operator, threshold, window, severity, enabled, min, resolve, slo, id, org. */
     static final String UPDATE_RULE = """
             UPDATE alert_rules SET project_id = ?, service_id = ?, name = ?, description = ?, metric = ?, operator = ?,
-                   threshold = ?, window_seconds = ?, severity = ?, enabled = ?, min_requests = ?, notify_on_resolve = ?
+                   threshold = ?, window_seconds = ?, severity = ?, enabled = ?, min_requests = ?, notify_on_resolve = ?,
+                   slo_id = ?
             WHERE id = ? AND organization_id = ?
             """;
 
@@ -66,6 +69,12 @@ final class AlertSql {
     /** org, project. */
     static final String PROJECT_EXISTS = """
             SELECT count(*) FROM projects WHERE organization_id = ? AND id = ? AND deleted_at IS NULL
+            """;
+
+    /** org, slo: the project and service an SLO is about. */
+    static final String SLO_SCOPE = """
+            SELECT o.project_id, o.service_id FROM slos o JOIN services s ON s.id = o.service_id
+            WHERE o.organization_id = ? AND o.id = ? AND s.deleted_at IS NULL
             """;
 
     /** org, service: the service's project. */
@@ -151,7 +160,7 @@ final class AlertSql {
     /** org. */
     static final String ENABLED_RULES = """
             SELECT id, name, metric, operator, threshold, window_seconds, severity, min_requests, notify_on_resolve,
-                   project_id, service_id, coalesce(last_evaluated_at, created_at) AS since
+                   project_id, service_id, slo_id, coalesce(last_evaluated_at, created_at) AS since
             FROM alert_rules
             WHERE organization_id = ? AND enabled
             ORDER BY id

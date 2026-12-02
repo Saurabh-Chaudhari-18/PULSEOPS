@@ -130,6 +130,22 @@ const router = createBrowserRouter([
                         ),
                       },
                       {
+                        path: 'errors',
+                        handle: title('Errors'),
+                        lazy: screen(
+                          () => import('./pages/errors/ErrorsPage'),
+                          (m) => m.ErrorsPage,
+                        ),
+                      },
+                      {
+                        path: 'errors/:issueId',
+                        handle: title('Error'),
+                        lazy: screen(
+                          () => import('./pages/errors/ErrorDetailPage'),
+                          (m) => m.ErrorDetailPage,
+                        ),
+                      },
+                      {
                         path: 'traces',
                         handle: title('Traces'),
                         lazy: screen(
@@ -151,6 +167,22 @@ const router = createBrowserRouter([
                         lazy: screen(
                           () => import('./pages/topology/DependencyMapPage'),
                           (m) => m.DependencyMapPage,
+                        ),
+                      },
+                      {
+                        path: 'slos',
+                        handle: title('Service levels'),
+                        lazy: screen(
+                          () => import('./pages/slos/SlosPage'),
+                          (m) => m.SlosPage,
+                        ),
+                      },
+                      {
+                        path: 'slos/:sloId',
+                        handle: title('Service level'),
+                        lazy: screen(
+                          () => import('./pages/slos/SloDetailPage'),
+                          (m) => m.SloDetailPage,
                         ),
                       },
                       {

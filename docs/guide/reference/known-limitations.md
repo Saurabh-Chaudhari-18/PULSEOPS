@@ -29,13 +29,23 @@ What PulseOps doesn't do yet, or does differently from what you might expect. Ea
 
 | Limitation | Work-around |
 |---|---|
-| **No daily or weekly seasonality.** Normal daily patterns can be reported as anomalies. | Use `low` sensitivity, or dismiss. |
+| **Daily and weekly patterns need a week of history**, and only daily and weekly cycles are learned (not month-end batches or holidays). | Dismiss, or use `low` sensitivity, while history builds up. |
 | A problem that lasts **longer than about 90 minutes** gradually becomes the baseline and stops being reported. | Add [alert rules](../product/alerts.md) with fixed thresholds for what must always hold. |
 | While the **ML service is down**, nothing is detected and incidents aren't resolved automatically. There's no built-in alert for it yet. | Check the Anomalies screen after maintenance. |
 | Incidents group by **application and time**: two unrelated problems in one application at once share an incident; one problem across two applications opens two. | Read the linked anomalies and hypotheses to tell them apart. |
 | An old incident's **evidence lists empty out** once its raw telemetry passes retention. The anomalies, analysis, timeline and notes remain. | Keep raw data longer if you review incidents late. |
 | Root-cause weights are **hand-tuned**, not learned from labelled incidents. | Treat hypotheses as leads; check the evidence. |
 | A **rollback within the hour**, while the newer version still reports, isn't detected from telemetry. | Announce rollbacks from the pipeline or record them by hand. |
+
+## Service levels and errors
+
+| Limitation | Work-around |
+|---|---|
+| An SLO window can't be longer than the per-minute request data is kept (30 days by default). | Raise metrics retention before choosing a longer window. |
+| SLOs cover one service or one endpoint; no calendar-month windows or SLOs on custom metrics. | One SLO per user-facing service or journey. |
+| Error grouping is a heuristic: one problem reached by different code paths can become two issues, and two problems with the same top frames one. | Resolve duplicates together; the trace of an occurrence shows the real path. |
+| No alert on *new* error issues yet. | Check **Errors** sorted by **Newest issues** after each release. |
+| If counting an error batch fails, those lines are kept but missing from the issue's counts. | Rare; the log lines and their traces are still there. |
 
 ## Alerts
 

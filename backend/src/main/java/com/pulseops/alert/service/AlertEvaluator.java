@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,6 +28,10 @@ import com.pulseops.monitoring.service.DatabaseViews.DatabaseSummary;
 import com.pulseops.monitoring.service.MonitoringViews.ServiceSummary;
 import com.pulseops.monitoring.service.TimeWindow;
 import com.pulseops.rca.service.SignalCollector;
+import com.pulseops.slo.service.SloMath;
+import com.pulseops.slo.service.SloMath.Counts;
+import com.pulseops.slo.service.SloService;
+import com.pulseops.slo.service.SloService.Definition;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +61,7 @@ public class AlertEvaluator {
 
     private record Rule(UUID id, String name, Metric metric, String operator, double threshold, int windowSeconds,
                         String severity, int minRequests, boolean notifyOnResolve, UUID projectId, UUID serviceId,
-                        Instant since) {
+                        UUID sloId, Instant since) {
     }
 
     private record Target(UUID id, String name, Instant firstTelemetryAt, Instant lastTelemetryAt, String status) {
@@ -75,13 +80,15 @@ public class AlertEvaluator {
     private final AlertService alerts;
     private final Clock clock;
     private final PulseOpsProperties props;
+    private final SloService slos;
     /** Organizations whose evaluation failed in the latest run; null when the whole run failed. */
     private final AtomicReference<Set<UUID>> failedOrganizations = new AtomicReference<>(Set.of());
     private final AtomicReference<Status> status = new AtomicReference<>(Status.NEVER_RUN);
 
     public AlertEvaluator(JdbcTemplate jdbc, TransactionTemplate tx, ApiMonitoringService api,
                           DatabaseMonitoringService database, AlertService alerts, Clock clock, PulseOpsProperties props,
-                          JobLeases leases) {
+                          JobLeases leases, SloService slos) {
+        this.slos = slos;
         this.leases = leases;
         this.jdbc = jdbc;
         this.tx = tx;
@@ -166,12 +173,15 @@ public class AlertEvaluator {
                 rs.getString("name"), Metric.of(rs.getString("metric")), rs.getString("operator"), rs.getDouble("threshold"),
                 rs.getInt("window_seconds"), rs.getString("severity"), rs.getInt("min_requests"),
                 rs.getBoolean("notify_on_resolve"), rs.getObject("project_id", UUID.class),
-                rs.getObject("service_id", UUID.class), rs.getTimestamp("since").toInstant()), org);
+                rs.getObject("service_id", UUID.class), rs.getObject("slo_id", UUID.class),
+                rs.getTimestamp("since").toInstant()), org);
         Map<String, Object> cache = new HashMap<>();
         for (Rule rule : rules) {
             try {
                 if (rule.metric() == Metric.INCIDENT_OPENED) {
                     evaluateIncidentRule(org, rule, counts);
+                } else if (rule.metric() == Metric.SLO_BURN_RATE) {
+                    evaluateSloRule(org, rule, end, counts);
                 } else {
                     evaluateServiceRule(access, org, rule, end, cache, counts);
                 }
@@ -215,6 +225,36 @@ public class AlertEvaluator {
                 jdbc.update(AlertSql.RESOLVE_EVENT, null, rs.getObject("id", UUID.class));
             }
         }, rule.id());
+    }
+
+    /**
+     * A burn-rate rule fires when the SLO spends its budget at least {@code threshold} times too fast
+     * over the rule's window <b>and</b> over a twelfth of it (multi-window alerting, SRE workbook):
+     * the long window proves it matters, the short one that it is still happening, so the alert
+     * resolves soon after the burning stops.
+     */
+    private void evaluateSloRule(UUID org, Rule rule, Instant end, int[] counts) {
+        Optional<Definition> found = rule.sloId() == null ? Optional.empty() : slos.definition(org, rule.sloId());
+        if (found.isEmpty()) {
+            return;
+        }
+        Definition d = found.get();
+        Counts longWindow = slos.counts(d, end.minusSeconds(rule.windowSeconds()), end);
+        if (longWindow.valid() == 0 || longWindow.valid() < rule.minRequests()) {
+            return;  // too little traffic to judge; the alert keeps its state
+        }
+        Counts shortWindow = slos.counts(d, end.minusSeconds(AlertMetrics.shortBurnWindow(rule.windowSeconds())), end);
+        double longBurn = SloMath.burnRate(longWindow, d.targetPercent());
+        Double shortBurn = SloMath.burnRate(shortWindow, d.targetPercent());
+        boolean breached = AlertMetrics.breached(longBurn, rule.operator(), rule.threshold())
+                && shortBurn != null && AlertMetrics.breached(shortBurn, rule.operator(), rule.threshold());
+        List<String> names = jdbc.queryForList("SELECT name FROM services WHERE organization_id = ? AND id = ?",
+                String.class, org, d.serviceId());
+        String service = names.isEmpty() ? "its service" : names.get(0);
+        String message = breached
+                ? AlertMetrics.describeBurn(d.name(), longBurn, rule.operator(), rule.threshold(), rule.windowSeconds())
+                : AlertMetrics.describeBurnRecovered(d.name(), longBurn, rule.operator(), rule.threshold());
+        transition(org, rule, d.serviceId(), service, null, null, breached, longBurn, message + " on " + service, counts);
     }
 
     Outcome measure(OrgAccess access, Rule rule, Target t, Instant from, Instant to, Map<String, Object> cache) {
@@ -333,6 +373,7 @@ public class AlertEvaluator {
                 ? "[PulseOps] " + rule.severity().toUpperCase() + ": " + rule.name() + " on " + where
                 : "[PulseOps] Resolved: " + rule.name() + " on " + where;
         String url = props.publicUrl() + "/o/" + org + (incidentId != null ? "/incidents/" + incidentId
+                : rule.sloId() != null ? "/slos/" + rule.sloId()
                 : serviceId != null ? "/services/" + serviceId : "/alerts");
         StringBuilder text = new StringBuilder(message).append('\n');
         text.append("Started: ").append(TIME.format(startedAt)).append('\n');

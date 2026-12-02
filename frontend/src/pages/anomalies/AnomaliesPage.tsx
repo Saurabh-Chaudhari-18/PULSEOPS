@@ -69,7 +69,8 @@ function DetectionLine({ orgId }: { orgId: string }) {
     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
       Detection runs every minute{s.lastSuccessAt ? `, last ${timeAgo(s.lastSuccessAt)}` : ''}: {s.seriesEvaluated}{' '}
       series checked
-      {s.seriesSkipped > 0 ? `, ${s.seriesSkipped} not judged yet (${skipped})` : ''}.
+      {s.seriesSkipped > 0 ? `, ${s.seriesSkipped} not judged yet (${skipped})` : ''}
+      {s.seriesUsualForTimeOfDay ? `, ${s.seriesUsualForTimeOfDay} changed but are usual for this time of day` : ''}.
     </Typography>
   );
 }

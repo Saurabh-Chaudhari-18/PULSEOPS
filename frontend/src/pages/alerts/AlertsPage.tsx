@@ -285,7 +285,9 @@ function Rules({ orgId, canManage, channels }: { orgId: string; canManage: boole
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        {r.serviceName ?? (r.projectName ? `All of ${r.projectName}` : 'Every service')}
+                        {r.sloName
+                          ? `SLO: ${r.sloName}`
+                          : (r.serviceName ?? (r.projectName ? `All of ${r.projectName}` : 'Every service'))}
                       </TableCell>
                       <TableCell>
                         {r.channels.length === 0 ? (

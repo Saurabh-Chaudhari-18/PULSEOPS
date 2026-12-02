@@ -95,6 +95,38 @@ public final class SeriesBuilder {
         return any ? List.of(built(serviceId, "connection_utilization", SERVICE_SCOPE, points)) : List.of();
     }
 
+    /** How many days back the same time of day is compared (ADR-037): yesterday and a week ago. */
+    public static final List<Integer> SEASONAL_DAYS = List.of(1, 7);
+    /** Minutes before and after the evaluation window taken from each earlier day. */
+    public static final int SEASONAL_MARGIN_MINUTES = 15;
+
+    /** The windows on earlier days that match [evaluationStart, end) today, widened by the margin. */
+    public static List<Instant[]> seasonalWindows(Instant evaluationStart, Instant end) {
+        List<Instant[]> out = new ArrayList<>();
+        for (int days : SEASONAL_DAYS) {
+            java.time.Duration back = java.time.Duration.ofDays(days);
+            out.add(new Instant[]{evaluationStart.minus(back).minusSeconds(SEASONAL_MARGIN_MINUTES * 60L),
+                    end.minus(back).plusSeconds(SEASONAL_MARGIN_MINUTES * 60L)});
+        }
+        return out;
+    }
+
+    /** Attaches the earlier days' points (one list per day) to the series with the same key. */
+    public static List<Built> withSeasonal(List<Built> series, Map<String, List<List<MlClient.Point>>> seasonal) {
+        List<Built> out = new ArrayList<>(series.size());
+        for (Built b : series) {
+            List<List<MlClient.Point>> earlier = seasonal.get(b.ref().key());
+            if (earlier == null || earlier.isEmpty()) {
+                out.add(b);
+            } else {
+                MlClient.Series s = b.series();
+                out.add(new Built(new MlClient.Series(s.key(), s.metric(), s.stepSeconds(), s.points(),
+                        List.copyOf(earlier)), b.ref()));
+            }
+        }
+        return out;
+    }
+
     /** Minute starts in [from, to). */
     public static List<Instant> minutes(Instant from, Instant to) {
         List<Instant> out = new ArrayList<>();

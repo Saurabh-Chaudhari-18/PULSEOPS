@@ -60,7 +60,7 @@ Open the service's **Connection** tab first. It shows whether anything arrived a
 | Symptom | Cause and fix |
 |---|---|
 | No anomalies at all | **Respond → Anomalies** says whether detection runs. *The last detection run failed* means the ML service is down or the secrets differ. Also: detection needs 30 minutes of history per series. |
-| Too many anomalies at the same time each day | A normal daily pattern. Set `PULSEOPS_ANOMALY_SENSITIVITY=low`, or dismiss them. |
+| Too many anomalies at the same time each day | A daily pattern the service has less than a week of history for. Detection learns it once yesterday and a week ago both show it; until then dismiss them, or set `PULSEOPS_ANOMALY_SENSITIVITY=low`. |
 | An alert rule never fires | The window has fewer requests than **Minimum requests in the window** (default 20), the rule is off, or `PULSEOPS_ALERTS_ENABLED=false`. |
 | A webhook channel can't be saved | Targets must be `https://` and can't contain a user name or password in the URL. |
 | **Send test** or deliveries fail with *Blocked: … resolves to an internal address* | Targets on internal networks are refused. Use a public HTTPS address, or set `PULSEOPS_ALLOW_PRIVATE_WEBHOOKS=true` on a trusted network. |

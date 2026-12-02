@@ -87,15 +87,15 @@ public class AnomalyDetectionJob {
      */
     public record Status(boolean enabled, Instant lastRunAt, Instant lastSuccessAt, String lastError,
                          int servicesEvaluated, int seriesEvaluated, int seriesSkipped, Map<String, Integer> skipReasons,
-                         int anomaliesFound, int incidentsCreated) {
-        static final Status NEVER_RUN = new Status(true, null, null, null, 0, 0, 0, Map.of(), 0, 0);
+                         int anomaliesFound, int incidentsCreated, int seriesUsualForTimeOfDay) {
+        static final Status NEVER_RUN = new Status(true, null, null, null, 0, 0, 0, Map.of(), 0, 0, 0);
     }
 
     public Status status() {
         Status s = status.get();
         return new Status(settings.detectionEnabled(), s.lastRunAt(), s.lastSuccessAt(), s.lastError(),
                 s.servicesEvaluated(), s.seriesEvaluated(), s.seriesSkipped(), s.skipReasons(), s.anomaliesFound(),
-                s.incidentsCreated());
+                s.incidentsCreated(), s.seriesUsualForTimeOfDay());
     }
 
     @Scheduled(initialDelayString = "${pulseops.ml.detection-interval:60s}",
@@ -123,6 +123,7 @@ public class AnomalyDetectionJob {
         int series = 0;
         int found = 0;
         int incidents = 0;
+        int seasonal = 0;
         Map<String, Integer> skips = new TreeMap<>();
         Map<UUID, Status> perOrg = new HashMap<>();
         String error = null;
@@ -136,16 +137,17 @@ public class AnomalyDetectionJob {
                         int[] detected = processOrganization(org.getKey(), org.getValue(), from, end, now, orgSkips);
                         IncidentCorrelator.Result correlated = correlator.correlate(org.getKey());
                         analyseIncidents(org.getKey());
-                        return new int[]{detected[0], detected[1], correlated.incidentsCreated()};
+                        return new int[]{detected[0], detected[1], correlated.incidentsCreated(), detected[2]};
                     });
                     services += org.getValue().size();
                     series += counts[0];
                     found += counts[1];
                     incidents += counts[2];
+                    seasonal += counts[3];
                     orgSkips.forEach((k, v) -> skips.merge(k, v, Integer::sum));
                     perOrg.put(org.getKey(), new Status(settings.detectionEnabled(), now, now, null,
                             org.getValue().size(), counts[0], orgSkips.values().stream().mapToInt(Integer::intValue).sum(),
-                            Map.copyOf(orgSkips), counts[1], counts[2]));
+                            Map.copyOf(orgSkips), counts[1], counts[2], counts[3]));
                 } catch (RestClientException e) {
                     throw e;                         // the ML service is down: nothing can be judged
                 } catch (RuntimeException e) {
@@ -154,7 +156,7 @@ public class AnomalyDetectionJob {
                     log.error("Anomaly detection failed for organization {}", org.getKey(), e);
                     perOrg.put(org.getKey(), new Status(settings.detectionEnabled(), now, null,
                             "Detection failed for this organization; the operator's logs have the details", 0, 0, 0,
-                            Map.of(), 0, 0));
+                            Map.of(), 0, 0, 0));
                 }
             }
             if (failedOrganizations > 0) {
@@ -170,7 +172,7 @@ public class AnomalyDetectionJob {
         Status previous = status.get();
         int skipped = skips.values().stream().mapToInt(Integer::intValue).sum();
         Status next = new Status(settings.detectionEnabled(), now, error == null ? now : previous.lastSuccessAt(),
-                error, services, series, skipped, Map.copyOf(skips), found, incidents);
+                error, services, series, skipped, Map.copyOf(skips), found, incidents, seasonal);
         status.set(next);
         byOrganization.set(Map.copyOf(perOrg));
         return next;
@@ -194,11 +196,11 @@ public class AnomalyDetectionJob {
             lastSuccess = own.lastSuccessAt();      // null when this organization's evaluation failed
         }
         if (own == null) {
-            return new Status(global.enabled(), global.lastRunAt(), lastSuccess, error, 0, 0, 0, Map.of(), 0, 0);
+            return new Status(global.enabled(), global.lastRunAt(), lastSuccess, error, 0, 0, 0, Map.of(), 0, 0, 0);
         }
         return new Status(global.enabled(), global.lastRunAt(), lastSuccess, error, own.servicesEvaluated(),
                 own.seriesEvaluated(), own.seriesSkipped(), own.skipReasons(), own.anomaliesFound(),
-                own.incidentsCreated());
+                own.incidentsCreated(), own.seriesUsualForTimeOfDay());
     }
 
     /** Exclusive end of the newest complete minute whose telemetry has had time to arrive. */
@@ -242,9 +244,10 @@ public class AnomalyDetectionJob {
                 continue;   // archived or deleted since discovery
             }
             projects.put(serviceId, project.get(0));
-            all.addAll(seriesFor(orgId, serviceId, minutes, from, to));
+            all.addAll(withEarlierDays(orgId, serviceId, seriesFor(orgId, serviceId, minutes, from, to), to));
         }
         int found = 0;
+        int usual = 0;
         for (int i = 0; i < all.size(); i += MAX_SERIES_PER_REQUEST) {
             List<Built> chunk = all.subList(i, Math.min(all.size(), i + MAX_SERIES_PER_REQUEST));
             Map<String, SeriesRef> refs = new HashMap<>();
@@ -253,6 +256,9 @@ public class AnomalyDetectionJob {
                     chunk.stream().map(Built::series).toList(), settings.evaluationMinutes(), settings.sensitivity()));
             if (response == null) {
                 continue;
+            }
+            if (response.seasonalNormal() != null) {
+                usual += response.seasonalNormal();
             }
             if (response.skipped() != null) {
                 response.skipped().forEach(k -> skips.merge(skipCategory(k.reason()), 1, Integer::sum));
@@ -273,7 +279,31 @@ public class AnomalyDetectionJob {
             tx.executeWithoutResult(s -> jdbc.update(AnomalySql.RESOLVE_STALE, orgId, serviceId,
                     Timestamp.from(cutoff)));
         }
-        return new int[]{all.size(), found};
+        return new int[]{all.size(), found, usual};
+    }
+
+    /**
+     * The same series around the same time yesterday and a week ago (ADR-037), so a change that is
+     * normal for this time of day (a morning ramp-up, a nightly batch) is not reported. Reads at
+     * most two short windows per service; a failure here only loses the comparison.
+     */
+    List<Built> withEarlierDays(UUID orgId, UUID serviceId, List<Built> current, Instant end) {
+        if (current.isEmpty()) {
+            return current;
+        }
+        Instant evaluationStart = end.minus(Duration.ofMinutes(settings.evaluationMinutes()));
+        Map<String, List<List<MlClient.Point>>> earlier = new HashMap<>();
+        try {
+            for (Instant[] w : SeriesBuilder.seasonalWindows(evaluationStart, end)) {
+                for (Built b : seriesFor(orgId, serviceId, SeriesBuilder.minutes(w[0], w[1]), w[0], w[1])) {
+                    earlier.computeIfAbsent(b.ref().key(), k -> new ArrayList<>()).add(b.series().points());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not read earlier days for service {}: {}", serviceId, e.toString());
+            return current;
+        }
+        return SeriesBuilder.withSeasonal(current, earlier);
     }
 
     List<Built> seriesFor(UUID orgId, UUID serviceId, List<Instant> minutes, Instant from, Instant to) {
@@ -335,6 +365,9 @@ public class AnomalyDetectionJob {
         evidence.put("baselinePoints", f.baselinePoints());
         evidence.put("evaluationMinutes", settings.evaluationMinutes());
         evidence.put("sensitivity", settings.sensitivity());
+        if (f.seasonalExpected() != null) {
+            evidence.put("usualForTimeOfDay", f.seasonalExpected());
+        }
         String json;
         try {
             json = objectMapper.writeValueAsString(evidence);

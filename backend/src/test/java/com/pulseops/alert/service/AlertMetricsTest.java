@@ -61,4 +61,25 @@ class AlertMetricsTest {
         assertThat(AlertMetrics.format(Metric.REQUEST_RATE, 0.05)).isEqualTo("3.0 req/min");
         assertThat(AlertMetrics.window(90)).isEqualTo("90 s");
     }
+
+    @Test
+    void burnRateRulesHaveTheirOwnUnitAndWords() {
+        assertThat(rejection(Metric.SLO_BURN_RATE, "gte", 14.4)).isNull();
+        assertThat(rejection(Metric.SLO_BURN_RATE, "gte", 0.0)).isEqualTo("INVALID_THRESHOLD");
+        assertThat(rejection(Metric.SLO_BURN_RATE, "gte", 5000.0)).isEqualTo("INVALID_THRESHOLD");
+        assertThat(Metric.of("slo_burn_rate")).isEqualTo(Metric.SLO_BURN_RATE);
+        assertThat(AlertMetrics.format(Metric.SLO_BURN_RATE, 16.24)).isEqualTo("16.2×");
+        assertThat(AlertMetrics.describeBurn("Checkout availability", 16.24, "gte", 14.4, 3600))
+                .isEqualTo("SLO \"Checkout availability\" burns its error budget 16.2× too fast over 1 h (alert at ≥ 14.4×)");
+        assertThat(AlertMetrics.describeBurnRecovered("Checkout availability", 0.8, "gte", 14.4))
+                .isEqualTo("SLO \"Checkout availability\" burn rate back to 0.8× (alert at ≥ 14.4×)");
+    }
+
+    @Test
+    void theShortBurnWindowIsATwelfthOfTheRuleWindow() {
+        assertThat(AlertMetrics.shortBurnWindow(3600)).isEqualTo(300);
+        assertThat(AlertMetrics.shortBurnWindow(21_600)).isEqualTo(1800);
+        assertThat(AlertMetrics.shortBurnWindow(600)).isEqualTo(300);
+        assertThat(AlertMetrics.shortBurnWindow(86_400)).isEqualTo(7200);
+    }
 }

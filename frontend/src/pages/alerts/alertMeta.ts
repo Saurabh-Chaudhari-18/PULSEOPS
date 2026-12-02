@@ -93,6 +93,15 @@ export const METRICS: Record<AlertMetric, MetricMeta> = {
     defaultThreshold: 0,
     help: 'Fires once for each incident at or above the rule severity.',
   },
+  slo_burn_rate: {
+    label: 'SLO burn rate',
+    unit: '×',
+    threshold: true,
+    traffic: true,
+    defaultOperator: 'gte',
+    defaultThreshold: 14.4,
+    help: 'How many times faster than allowed an SLO spends its error budget, over the window and a twelfth of it.',
+  },
 };
 
 export const OPERATORS: Record<string, string> = { gt: 'above', gte: 'at or above', lt: 'below', lte: 'at or below' };
@@ -107,5 +116,6 @@ export function describeRule(
   if (metric === 'incident_opened') return 'When an incident opens';
   const window = windowSeconds % 3600 === 0 ? `${windowSeconds / 3600} h` : `${windowSeconds / 60} min`;
   if (metric === 'service_unavailable') return `No requests for ${window}`;
+  if (metric === 'slo_burn_rate') return `Budget burning ${OPERATORS[operator ?? 'gte']} ${threshold}× over ${window}`;
   return `${m.label} ${OPERATORS[operator ?? 'gt']} ${threshold}${m.unit === '%' ? '%' : ` ${m.unit}`} over ${window}`;
 }

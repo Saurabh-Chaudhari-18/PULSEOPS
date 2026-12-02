@@ -34,3 +34,14 @@ def test_backend_request_is_accepted_and_response_has_the_fields_the_backend_rea
     assert finding["window_start"] == "2026-11-23T10:00:00Z"
     assert finding["window_end"] == "2026-11-23T10:05:00Z"
     assert finding["baseline_points"] == 59        # the empty minute is not part of the baseline
+
+
+def test_backend_request_with_earlier_days_is_accepted():
+    payload = json.loads(backend_payload())
+    day = [{"t": f"2026-11-22T09:{i:02d}:00Z", "v": 12.0, "n": 40} for i in range(40)]
+    payload["series"][0]["seasonal"] = [day, [dict(p, t=p["t"].replace("11-22", "11-16")) for p in day]]
+    response = run(DetectRequest.model_validate(payload))
+    out = json.loads(response.model_dump_json())
+    assert out["seasonal_normal"] == 0
+    assert out["anomalies"][0]["seasonal_expected"] == 12.0
+    assert "also unusual for this time of day" in out["anomalies"][0]["reason"]

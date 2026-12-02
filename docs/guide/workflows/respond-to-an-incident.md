@@ -43,7 +43,7 @@ The **Evidence** tabs show the affected services' telemetry for the incident's p
 |---|---|
 | **Failing traces** | Where in the request the error starts. Open one: the first failed span is usually the culprit. |
 | **Slowest traces** | The longest bar without a long child is where time went. |
-| **Warnings and errors** | A new error message that wasn't there before. Exception types point straight at code. |
+| **Warnings and errors** | A new error message that wasn't there before. Exception types point straight at code; **Observe → Errors** shows whether it's a new issue and which version brought it. |
 | **Slowest statements** | One statement taking a large share of time: a missing index, a lock, a table scan. |
 
 Common patterns:

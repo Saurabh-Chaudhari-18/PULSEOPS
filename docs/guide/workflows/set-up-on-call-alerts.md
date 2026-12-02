@@ -48,6 +48,10 @@ Leave **Also notify when it recovers** on, so the on-call person knows when to s
 - Keep **Minimum requests in the window** at 20 or more. On a quiet service a single failed request out of three is a 33% error rate, and that's not worth waking anyone for.
 - Longer windows (10–15 minutes) give fewer, more certain alerts; shorter ones (1–5) are faster but noisier.
 
+### Better still: an SLO with burn-rate alerts
+
+For your most important journey, replace the threshold rules with a [service level objective](../product/service-levels.md): **Insights → Service levels → New SLO** (for example *POST /api/checkout succeeds 99.5% over 30 days*), then **Add the recommended alerts** on its page with the on-call channel. The fast-burn alert pages when the budget would be gone in about two days; the slow-burn one warns about steady leaks. Short blips that cost little budget no longer wake anyone.
+
 ## 4. Tune sensitivity if needed
 
 If anomaly detection opens incidents you don't care about (a regular nightly batch, an office-hours traffic ramp), your administrator can lower `PULSEOPS_ANOMALY_SENSITIVITY` to `low`. Members can **Dismiss** a one-off anomaly; dismissals are audited.

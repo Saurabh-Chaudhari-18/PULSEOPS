@@ -35,3 +35,13 @@ skips authentication for local experiments only.
 At least 30 usable baseline minutes are required; otherwise the series is reported as
 skipped with the reason. The evaluation window (default 5 minutes) is summarised by its
 median, so one bad minute is not an anomaly but a sustained change is.
+
+## Daily and weekly patterns
+
+Each series may carry `seasonal`: per earlier day (the backend sends yesterday and a week ago), the
+same metric around the same time of day. A change found against the recent baseline is not
+reported when, for at least two earlier days with 15 or more usable points each, the value passes
+none of the tests above against that day — it is usual for this time of day. Such series are
+counted in `seasonal_normal`; findings that survive carry `seasonal_expected` and say so in their
+reason. With fewer days the series is judged on recent history alone.
+

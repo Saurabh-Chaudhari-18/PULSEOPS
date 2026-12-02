@@ -31,6 +31,7 @@ The rule body:
   "projectId": null,
   "severity": "high",
   "channelIds": [ "…" ],
+  "sloId": null,
   "enabled": true,
   "notifyOnResolve": true
 }
@@ -38,7 +39,7 @@ The rule body:
 
 | Field | Values |
 |---|---|
-| `metric` and the unit of `threshold` | `error_rate` (% of requests answered 5xx), `availability` (% not 5xx), `p95_latency`, `p99_latency`, `avg_latency` (ms), `request_rate` (requests per second), `db_duration` (database p95, ms), `service_unavailable` (no requests at all from a service that has sent data before; no threshold), `incident_opened` (an incident at or above `severity`; no threshold or window) |
+| `metric` and the unit of `threshold` | `error_rate` (% of requests answered 5xx), `availability` (% not 5xx), `p95_latency`, `p99_latency`, `avg_latency` (ms), `request_rate` (requests per second), `db_duration` (database p95, ms), `service_unavailable` (no requests at all from a service that has sent data before; no threshold), `incident_opened` (an incident at or above `severity`; no threshold or window), `slo_burn_rate` (×; needs `sloId`, see [Service levels and errors](api-reliability.md#burn-rate-alert-rules)) |
 | `operator` | `gt`, `gte`, `lt`, `lte` |
 | `windowSeconds` | Whole minutes from 60 to 86,400 (default 300) |
 | `minRequests` | 0 to 1,000,000, default 20. Below it, rate and latency rules don't judge, and keep their current state. |

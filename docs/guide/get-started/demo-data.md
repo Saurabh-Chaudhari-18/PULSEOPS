@@ -13,7 +13,7 @@ One command fills a local PulseOps with three realistic applications and two and
 | **Mobile API** (production) | `mobile-bff`, `user-service` | The mobile apps' backend; the home screen also calls `order-service` in Shop |
 | **Analytics** (staging) | `report-worker` | Consumes order events from a Kafka topic and runs a reporting job every five minutes |
 
-It also creates an email channel called **Demo on-call (email)**, three alert rules (*Payment errors above 5%*, *Checkout slower than 1 s (p95)* and *Any incident opened*), and one integration key per application, valid for 7 days.
+It also creates an email channel called **Demo on-call (email)**, three alert rules (*Payment errors above 5%*, *Checkout slower than 1 s (p95)* and *Any incident opened*), three service level objectives (*Checkout availability*, *Payments availability* with burn-rate alerts, and *Order pages within 1 s*), and one integration key per application, valid for 7 days.
 
 All data goes in through the same OpenTelemetry endpoint real applications use: traces across services, database calls, Kafka publish and consume, outside calls to Stripe and a supplier API, logs, JVM metrics and connection-pool metrics.
 
@@ -65,7 +65,9 @@ Follow along while the live run plays:
 7. **Alerts.** The *Payment errors above 5%* and *Any incident opened* rules fire. With the demo's email channel the messages appear in the backend's log (development setups print emails instead of sending them).
 8. **Second and third incidents** (minutes 11 and 17). The supplier outage should point to *Failing downstream dependency* (`supplier-api`); the mobile drop to *Traffic stopped reaching the service*.
 9. **Recovery** (minute 22+). Anomalies move to *Recovered*; incidents nobody worked on resolve themselves with an *anomalies recovered* event. Resolve the one you acknowledged yourself, with resolution notes.
-10. **Analytics** afterwards: incidents opened, time to acknowledge and resolve, most common causes, reliability per service.
+10. **Errors** (from minute 6). The new `QueryTimeoutException` and `PaymentUnavailableException` issues appear marked **New**, with their stack traces and the version they came with; later the supplier's `HTTPError`. Resolve one and watch it come back as **Regressed** if it happens again. See [Errors](../product/errors.md).
+11. **Service levels** (from minute 6). *Payments availability* burns its budget fast: its fast-burn alert fires, and because the demo has only a few hours of history, the status soon turns *Budget spent*. *Checkout availability* shows the same incident from the customer's side. See [Service levels](../product/service-levels.md).
+12. **Analytics** afterwards: incidents opened, time to acknowledge and resolve, most common causes, reliability per service.
 
 > [!NOTE]
 > Anomalies appear about three minutes after each problem starts, because detection needs most of the last five minutes to agree before it reports anything. This is deliberate: one bad minute is not an anomaly.

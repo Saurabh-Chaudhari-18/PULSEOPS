@@ -50,6 +50,22 @@ For each series, the last **5** minutes are the **evaluation window**; everythin
 
 Only `request_rate` is checked in both directions. The others are checked upward only: a service getting faster or making fewer errors isn't a problem.
 
+## Daily and weekly patterns
+
+A finding against the last three hours is checked once more against the **same time of day on earlier days**: yesterday and seven days ago, each from 15 minutes before the evaluation window to 15 minutes after it.
+
+| Rule | Value |
+|---|---|
+| Earlier days compared | Yesterday and 7 days ago |
+| Usable minutes needed per day | 15 |
+| Days that must agree | 2 |
+
+For each earlier day with enough data, PulseOps works out that day's usual value and spread the same way as the baseline, and applies the same tests: the score threshold, the minimum change and the minimum ratio (for drops: falling to half). The finding is **dropped** when it fails those tests against **every** earlier day and at least two days had enough data. It is then counted on the Anomalies screen as *changed but usual for this time of day*.
+
+When the finding survives, its description adds *also unusual for this time of day (usually …)* with the lowest of the days' usual values (for a drop, the highest), and that value is stored as evidence (`usualForTimeOfDay`).
+
+Requiring two days means one bad day can't hide another: a repeat of yesterday's outage at the same time is still reported, because a week ago was normal.
+
 ## Severity
 
 | Metric | Low | Medium | High | Critical |
@@ -78,7 +94,7 @@ A single low or medium anomaly stays on its own, visible on the Anomalies screen
 
 ## What detection can't do
 
-- **No daily or weekly patterns.** The baseline is the last three hours. A normal morning ramp-up can look like a traffic spike against a quiet night.
+- **Patterns need a week of history.** Until a service has data from a week ago, it is judged on the last three hours alone, and a normal morning ramp-up can look like a traffic spike. Cycles other than daily and weekly (month-end batches, holidays) are not learned. Database p95 comes from raw database calls, kept 7 days by default, so the week-ago comparison may be missing for it.
 - **Long problems become normal.** A change that lasts longer than about 90 minutes gradually becomes the baseline and stops being reported. Use [alert rules](../product/alerts.md) for fixed limits that must always hold.
 - **The ML service must run.** While it's down, nothing is detected and incidents aren't resolved automatically.
 

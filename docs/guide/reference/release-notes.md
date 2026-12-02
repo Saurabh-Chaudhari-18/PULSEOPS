@@ -4,6 +4,16 @@ What changed, newest first. Upgrading is always "back up, pull, rebuild": see [B
 
 ## December 2026
 
+### Service levels, error tracking and daily patterns (2 December)
+
+- **Service levels.** Set objectives such as *99.9% of checkout requests succeed over 30 days* or *95% of order pages load within 1 s*, per service or per endpoint. Each shows the error budget left, burn rates, how long the budget lasts and a burn-down chart. See [Service levels](../product/service-levels.md).
+- **Burn-rate alerts.** A new alert measure, *SLO burn rate*, judged over the window and a twelfth of it; one click adds the recommended fast-burn and slow-burn pair.
+- **Error tracking.** Every exception and error line is grouped into issues by type and application stack frames. Issues show trends, the versions they appeared in, new and regressed issues, and recent occurrences linked to traces; resolve, ignore, reopen and assign them. See [Errors](../product/errors.md).
+- **Daily and weekly patterns.** Detection also compares with the same time yesterday and a week ago, and stays quiet when both say a change is normal for this time of day. See [Detection rules](detection-rules.md#daily-and-weekly-patterns).
+- Retention covers hourly error counts (30 days) and error issues not seen for a year.
+- The demo data creates three SLOs, one with burn-rate alerts.
+- Upgrading applies two database migrations (V18, V19) automatically.
+
 ### Documentation (2 December)
 
 - This documentation site: every feature, workflow, setting and API, in one searchable page that opens straight from disk. Built from Markdown with `python scripts/build_docs.py`.

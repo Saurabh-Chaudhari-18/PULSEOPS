@@ -7,13 +7,13 @@ Every action in PulseOps needs a **permission**. Permissions are bundled into fo
 | Permission | What it allows | Owner | Admin | Member | Viewer |
 |---|---|:-:|:-:|:-:|:-:|
 | `project.read` | See applications, services and their connection status | ✓ | ✓ | ✓ | ✓ |
-| `telemetry.read` | See monitoring, database figures, logs, traces, the dependency map, deployments and retention settings | ✓ | ✓ | ✓ | ✓ |
+| `telemetry.read` | See monitoring, database figures, logs, traces, errors, service levels, the dependency map, deployments and retention settings | ✓ | ✓ | ✓ | ✓ |
 | `incident.read` | See anomalies, incidents, root-cause analyses and alerts | ✓ | ✓ | ✓ | ✓ |
 | `analytics.read` | See analytics | ✓ | ✓ | ✓ | ✓ |
-| `incident.manage` | Report, acknowledge, assign, resolve, close and comment on incidents; re-run analysis; dismiss anomalies | ✓ | ✓ | ✓ | |
-| `project.manage` | Create, change, archive, restore and delete applications and services; turn ingestion on and off; record and delete deployments | ✓ | ✓ | | |
+| `incident.manage` | Report, acknowledge, assign, resolve, close and comment on incidents; re-run analysis; dismiss anomalies; resolve, ignore, reopen and assign error issues | ✓ | ✓ | ✓ | |
+| `project.manage` | Create, change, archive, restore and delete applications and services; turn ingestion on and off; record and delete deployments; create, change and delete SLOs | ✓ | ✓ | | |
 | `credential.manage` | List, create, rotate and revoke integration keys | ✓ | ✓ | | |
-| `alert.manage` | Create and change alert rules and channels; send test notifications | ✓ | ✓ | | |
+| `alert.manage` | Create and change alert rules (including SLO burn-rate rules) and channels; send test notifications | ✓ | ✓ | | |
 | `org.members.manage` | Add and remove members and change their roles | ✓ | ✓ | | |
 | `audit.read` | Read the audit log | ✓ | ✓ | | |
 | `org.manage` | Rename and delete the organization; change data retention | ✓ | | | |

@@ -518,6 +518,8 @@ export interface DetectionStatus {
   skipReasons: Record<string, number>;
   anomaliesFound: number;
   incidentsCreated: number;
+  /** Series that moved away from the last hours but match the same time yesterday or last week. */
+  seriesUsualForTimeOfDay?: number;
 }
 
 // ------------------------------------------------------------------------ incidents
@@ -664,7 +666,8 @@ export type AlertMetric =
   | 'request_rate'
   | 'db_duration'
   | 'service_unavailable'
-  | 'incident_opened';
+  | 'incident_opened'
+  | 'slo_burn_rate';
 
 export interface ChannelRef {
   id: string;
@@ -695,6 +698,8 @@ export interface AlertRule {
   lastEvaluatedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  sloId: string | null;
+  sloName: string | null;
 }
 
 export interface AlertRuleInput {
@@ -711,6 +716,7 @@ export interface AlertRuleInput {
   projectId?: string;
   serviceId?: string;
   channelIds: string[];
+  sloId?: string;
 }
 
 export interface NotificationChannel {
@@ -927,4 +933,163 @@ export interface DependencyMap {
   to: string;
   nodes: DependencyNode[];
   edges: DependencyEdge[];
+}
+
+// --------------------------------------------------------------------------- service level objectives
+
+export type SloStatus = 'healthy' | 'at_risk' | 'breached' | 'no_data';
+export type SloObjective = 'availability' | 'latency';
+
+export interface SloHealth {
+  status: SloStatus;
+  windowStart: string;
+  windowEnd: string;
+  dataSince: string | null;
+  validRequests: number;
+  badRequests: number;
+  /** Share of good requests, 0–1. */
+  sli: number | null;
+  /** Share of the error budget left: 1 untouched, 0 spent, below 0 overspent. */
+  budgetRemaining: number | null;
+  badRequestsLeft: number;
+  burnRate1h: number | null;
+  burnRate6h: number | null;
+  burnRate24h: number | null;
+  hoursToExhaustion: number | null;
+}
+
+export interface Slo {
+  id: string;
+  name: string;
+  description: string | null;
+  projectId: string;
+  projectName: string;
+  serviceId: string;
+  serviceName: string;
+  objective: SloObjective;
+  objectiveText: string;
+  targetPercent: number;
+  latencyThresholdMs: number | null;
+  windowDays: number;
+  httpMethod: string | null;
+  routeTemplate: string | null;
+  alertRules: number;
+  createdAt: string;
+  updatedAt: string;
+  health: SloHealth;
+}
+
+export interface SloList {
+  slos: Slo[];
+  latencyThresholds: number[];
+  windows: number[];
+}
+
+export interface SloPoint {
+  t: string;
+  validRequests: number;
+  badRequests: number;
+  sli: number | null;
+  budgetRemaining: number | null;
+}
+
+export interface SloRuleRef {
+  id: string;
+  name: string;
+  burnRate: number;
+  windowSeconds: number;
+  severity: Severity;
+  enabled: boolean;
+  firing: number;
+}
+
+export interface SloDetail {
+  slo: Slo;
+  stepSeconds: number;
+  series: SloPoint[];
+  alertRules: SloRuleRef[];
+}
+
+export interface SloInput {
+  name: string;
+  description?: string;
+  serviceId: string;
+  objective: SloObjective;
+  targetPercent: number;
+  latencyThresholdMs?: number;
+  windowDays: number;
+  httpMethod?: string;
+  routeTemplate?: string;
+}
+
+// --------------------------------------------------------------------------- error tracking
+
+export type IssueStatus = 'unresolved' | 'resolved' | 'ignored';
+
+export interface ErrorIssue {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  projectId: string;
+  projectName: string;
+  kind: 'exception' | 'log';
+  exceptionType: string | null;
+  title: string;
+  culprit: string | null;
+  status: IssueStatus;
+  /** All occurrences ever counted. */
+  occurrences: number;
+  /** Occurrences in the requested period. */
+  events: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  firstVersion: string | null;
+  lastVersion: string | null;
+  resolvedAt: string | null;
+  regressedAt: string | null;
+  regressions: number;
+  isNew: boolean;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  /** Occurrences in 24 equal parts of the period, oldest first. */
+  trend: number[];
+}
+
+export interface ErrorIssueList {
+  from: string;
+  to: string;
+  totals: { unresolved: number; newIssues: number; regressed: number; events: number };
+  issues: ErrorIssue[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export interface ErrorOccurrence {
+  time: string;
+  level: string;
+  message: string;
+  logger: string | null;
+  traceId: string | null;
+  spanId: string | null;
+}
+
+export interface ErrorIssueDetail {
+  issue: ErrorIssue;
+  fingerprint: string;
+  sampleMessage: string | null;
+  sampleStackTrace: string | null;
+  sampleTraceId: string | null;
+  resolvedBy: string | null;
+  resolvedByName: string | null;
+  from: string;
+  to: string;
+  series: { t: string; occurrences: number }[];
+  occurrences: ErrorOccurrence[];
+}
+
+export interface ErrorIssueUpdate {
+  status?: IssueStatus;
+  assigneeId?: string;
+  unassign?: boolean;
 }

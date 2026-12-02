@@ -44,3 +44,25 @@ def test_requests_are_validated_and_bounded():
         DetectRequest.model_validate({"series": [series("k", "request_rate", [1.0] * 1441)]})
     with pytest.raises(ValidationError):
         DetectRequest.model_validate({"series": [series(f"k{i}", "request_rate", [1.0]) for i in range(201)]})
+
+
+def test_series_usual_for_the_time_of_day_are_counted_not_reported():
+    from datetime import datetime, timedelta, timezone
+
+    from app.schemas import DetectRequest
+    from app.service import run
+
+    start = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
+    points = [{"t": (start + timedelta(minutes=i)).isoformat(), "v": 2.0 if i < 60 else 10.0} for i in range(65)]
+    yesterday = [{"t": (start - timedelta(days=1, minutes=-i)).isoformat(), "v": 10.0 + (i % 3) * 0.1}
+                 for i in range(40)]
+    week_ago = [{"t": (start - timedelta(days=7, minutes=-i)).isoformat(), "v": 9.8 + (i % 3) * 0.1}
+                for i in range(40)]
+    request = DetectRequest.model_validate({"series": [
+        {"key": "a", "metric": "request_rate", "points": points, "seasonal": [yesterday, week_ago]},
+        {"key": "b", "metric": "request_rate", "points": points},
+    ]})
+    response = run(request)
+    assert response.seasonal_normal == 1
+    assert [a.key for a in response.anomalies] == ["b"]
+    assert response.anomalies[0].seasonal_expected is None

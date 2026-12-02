@@ -37,7 +37,13 @@ No. Every request checks membership, and PostgreSQL row-level security blocks cr
 The most common reasons: the series has less than 30 minutes of history; the change was too small to matter by the [minimums](detection-rules.md); there was too little traffic; or the ML service isn't running. The Anomalies screen says how many series were checked and why some weren't.
 
 **Why do I get anomalies every morning?**
-Detection compares with the last three hours, not with yesterday, so a normal morning ramp-up can look like a traffic spike. Lower the sensitivity, or dismiss them.
+Detection also compares with the same time yesterday and a week ago, and stays quiet when both say this is normal. A service with less than a week of data doesn't have that history yet, so its morning ramp-up can look like a spike. Dismiss them for now, or lower the sensitivity.
+
+**What is an SLO, and do I need one?**
+A service level objective is a promise such as "99.9% of checkout requests succeed over 30 days"; the 0.1% allowed to fail is the error budget. You don't need one to use PulseOps, but one SLO with burn-rate alerts on your most important journey usually replaces several noisy threshold alerts. See [Service levels](../product/service-levels.md).
+
+**How does PulseOps decide two errors are the same issue?**
+By the exception type and the top three application stack frames (line numbers ignored), or, for a plain error line, by the logger and the message with numbers and ids removed. See [Errors](../product/errors.md#how-errors-are-grouped).
 
 **Can I trust the root cause?**
 Treat it as a well-informed lead, not a verdict. Each hypothesis shows the measured facts behind it and what argues against it, and confidence never exceeds 0.9. Check the evidence before acting.

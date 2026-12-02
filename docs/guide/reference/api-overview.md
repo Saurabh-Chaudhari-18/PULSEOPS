@@ -119,6 +119,7 @@ Sign-in and other sensitive actions have stricter limits; see [Limits](limits.md
 - [Applications, services and keys](api-projects.md) — Projects, services, connection status, integration keys.
 - [Telemetry](api-telemetry.md) — Monitoring, database, logs, traces, dependency map, deployments.
 - [Incidents and anomalies](api-intelligence.md) — Anomalies, incidents, root-cause analysis.
+- [Service levels and errors](api-reliability.md) — SLOs, error budgets, error issues and triage.
 - [Alerts, analytics and retention](api-alerts-analytics.md) — Rules, channels, history, analytics, retention.
 - [Ingestion API](ingestion-api.md) — Sending telemetry and deployments.
 :::

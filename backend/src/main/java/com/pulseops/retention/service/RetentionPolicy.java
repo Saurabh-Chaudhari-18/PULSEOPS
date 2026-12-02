@@ -28,7 +28,13 @@ public final class RetentionPolicy {
                         + "(SELECT 1 FROM incident_anomalies ia WHERE ia.anomaly_id = anomalies.id)"),
         /** Resolved alert episodes; their deliveries go with them. */
         ALERT_HISTORY("alert_history", "Resolved alerts and their deliveries", Group.INTELLIGENCE, "alert_events",
-                "resolved_at", "state = 'resolved'");
+                "resolved_at", "state = 'resolved'"),
+        /** Hourly occurrence counts of error issues (ADR-036). */
+        ERROR_ISSUE_COUNTS("error_issue_counts", "Hourly error counts", Group.METRICS, "error_issue_counts",
+                "bucket_start", null),
+        /** Error issues that have not happened for the whole period; their counts go with them. */
+        ERROR_ISSUES("error_issues", "Error issues not seen for the period", Group.INTELLIGENCE, "error_issues",
+                "last_seen_at", null);
 
         public final String code;
         public final String label;

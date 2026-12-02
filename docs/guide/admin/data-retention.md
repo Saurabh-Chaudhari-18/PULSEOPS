@@ -16,8 +16,10 @@ How long each kind of data is kept, and how to change it for your organization.
 | OpenTelemetry metric points (per minute) | 30 days | Metrics |
 | Anomalies that ended and are not part of an incident | 365 days | Intelligence |
 | Alert history (resolved alerts and their deliveries) | 365 days | Intelligence |
+| Hourly error counts | 30 days | Metrics |
+| Error issues not seen for the period (with their counts) | 365 days | Intelligence |
 
-**Never deleted by retention:** incidents, their timelines, comments and analyses, anomalies linked to incidents, alert rules and channels, applications, services, keys, members and the audit log.
+**Never deleted by retention:** incidents, their timelines, comments and analyses, anomalies linked to incidents, alert rules and channels, SLOs, applications, services, keys, members and the audit log.
 
 The defaults come from the server's configuration (`PULSEOPS_RETENTION_RAW_DAYS`, `…_METRICS_DAYS`, `…_INTELLIGENCE_DAYS`; see [Configuration](../self-hosting/configuration.md)).
 

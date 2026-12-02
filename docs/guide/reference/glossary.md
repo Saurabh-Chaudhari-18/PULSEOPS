@@ -24,6 +24,8 @@ The words PulseOps uses, in alphabetical order.
 
 **Availability.** The share of requests not answered with a 5xx status.
 
+**Burn rate.** How many times faster than allowed an SLO spends its error budget. 1× uses it up exactly at the end of the window.
+
 **Baseline.** The recent history a measurement is compared with: the previous three hours for anomaly detection; the period just before the incident for root-cause analysis.
 
 **Client error.** A request answered with a 4xx status. Not counted as an error.
@@ -42,6 +44,8 @@ The words PulseOps uses, in alphabetical order.
 
 **Dismiss.** Mark an anomaly as not a problem.
 
+**Error budget.** The share of requests an SLO allows to be bad: 100% minus the target.
+
 **Endpoint.** An HTTP method and route template a service handles, such as `GET /orders/{id}`.
 
 **Evidence.** The traces, logs and statements gathered for an incident's period, and the measured facts behind a hypothesis.
@@ -51,6 +55,8 @@ The words PulseOps uses, in alphabetical order.
 **Hypothesis.** A possible cause of an incident, ranked by root-cause analysis.
 
 **Incident.** A problem to be handled by people, with a status, owner, timeline and analysis. Opened automatically from anomalies or reported by hand.
+
+**Issue.** A group of error lines with the same fingerprint in one service: the same error from the same place. Resolved, ignored or assigned on the Errors screen.
 
 **Ingestion.** Receiving telemetry. Also the name of the API used for it.
 
@@ -74,6 +80,8 @@ The words PulseOps uses, in alphabetical order.
 
 **Redaction.** Removing secrets from telemetry before storage.
 
+**Regression.** A resolved error issue that happened again; PulseOps reopens it by itself.
+
 **Retention.** How long each kind of data is kept before it's deleted.
 
 **Robust z-score.** How many spreads (MAD-based) a value is from the median. Detection's main score.
@@ -91,6 +99,8 @@ The words PulseOps uses, in alphabetical order.
 **Service.** One running program that sends its own telemetry.
 
 **Service-scoped key.** An integration key that can only send for one service.
+
+**Service level objective (SLO).** A promise about reliability as a number, such as 99.9% of requests succeed over 30 days.
 
 **Severity.** How serious an anomaly, incident or alert is: low, medium, high or critical.
 

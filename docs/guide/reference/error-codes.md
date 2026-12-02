@@ -97,6 +97,20 @@ Every error response carries a stable `code`. This page lists them by area, with
 | 404 | `TRACE_NOT_FOUND` | No such trace in this organization |
 | 404 | `DEPLOYMENT_NOT_FOUND` | No such deployment |
 
+## Service levels and errors
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `INVALID_OBJECTIVE` | `objective` must be `availability` or `latency` |
+| 400 | `INVALID_TARGET` | The target must be 50 to 99.999 with at most three decimals |
+| 400 | `INVALID_THRESHOLD` | A latency threshold must be one of the listed bucket bounds; a burn rate above 0 and at most 1000 |
+| 400 | `INVALID_WINDOW` | SLO windows are 7, 14, 28 or 30 days |
+| 400 | `INVALID_ENDPOINT` | Give both method and route (route starting with `/`), or neither |
+| 400 | `INVALID_NAME`, `INVALID_DESCRIPTION`, `SERVICE_REQUIRED` | A required SLO field is missing or invalid |
+| 400 | `SLO_REQUIRED` | A burn-rate alert rule needs `sloId` |
+| 404 | `SLO_NOT_FOUND`, `ISSUE_NOT_FOUND` | No such SLO or error issue in this organization |
+| 409 | `SLO_NAME_TAKEN` | Another SLO has this name |
+
 ## Incidents and anomalies
 
 | Status | Code | Meaning |

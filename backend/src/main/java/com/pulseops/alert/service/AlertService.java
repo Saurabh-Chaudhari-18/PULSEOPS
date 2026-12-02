@@ -54,14 +54,14 @@ public class AlertService {
                            String operator, Double threshold, int windowSeconds, String severity, boolean enabled,
                            int minRequests, boolean notifyOnResolve, UUID projectId, String projectName, UUID serviceId,
                            String serviceName, long firing, List<ChannelRef> channels, Instant lastEvaluatedAt,
-                           Instant createdAt, Instant updatedAt) {
+                           Instant createdAt, Instant updatedAt, UUID sloId, String sloName) {
     }
 
     public record RuleRequest(@NotBlank @Size(min = 2, max = 160) @Pattern(regexp = NO_CONTROL, message = "must not contain control characters")
                                 String name, @Size(max = 1000) String description,
                               @NotBlank String metric, String operator, Double threshold, Integer windowSeconds,
                               @NotBlank String severity, Boolean enabled, Integer minRequests, Boolean notifyOnResolve,
-                              UUID projectId, UUID serviceId, List<UUID> channelIds) {
+                              UUID projectId, UUID serviceId, List<UUID> channelIds, UUID sloId) {
     }
 
     public record ChannelView(UUID id, String name, String type, String target, boolean enabled,
@@ -124,7 +124,7 @@ public class AlertService {
         UUID id = jdbc.queryForObject(AlertSql.INSERT_RULE, UUID.class, access.organizationId(), v.projectId, v.serviceId,
                 request.name().trim(), blank(request.description()), v.metric.code, v.operator, v.threshold, v.window,
                 v.severity, request.enabled() == null || request.enabled(), v.minRequests,
-                request.notifyOnResolve() == null || request.notifyOnResolve(), access.userId());
+                request.notifyOnResolve() == null || request.notifyOnResolve(), access.userId(), v.sloId);
         link(access, id, v.channels);
         audit.record(access.userId(), "alert_rule.created", "alert_rule", id, Map.of("metric", v.metric.code));
         return rule(access, id);
@@ -136,7 +136,8 @@ public class AlertService {
         Validated v = validate(access, request);
         jdbc.update(AlertSql.UPDATE_RULE, v.projectId, v.serviceId, request.name().trim(), blank(request.description()),
                 v.metric.code, v.operator, v.threshold, v.window, v.severity, request.enabled() == null || request.enabled(),
-                v.minRequests, request.notifyOnResolve() == null || request.notifyOnResolve(), id, access.organizationId());
+                v.minRequests, request.notifyOnResolve() == null || request.notifyOnResolve(), v.sloId, id,
+                access.organizationId());
         jdbc.update(AlertSql.UNLINK_CHANNELS, access.organizationId(), id);
         link(access, id, v.channels);
         audit.record(access.userId(), "alert_rule.updated", "alert_rule", id, Map.of("metric", v.metric.code));
@@ -152,7 +153,7 @@ public class AlertService {
     }
 
     private record Validated(Metric metric, String operator, double threshold, int window, String severity,
-                             int minRequests, UUID projectId, UUID serviceId, List<UUID> channels) {
+                             int minRequests, UUID projectId, UUID serviceId, List<UUID> channels, UUID sloId) {
     }
 
     private Validated validate(OrgAccess access, RuleRequest r) {
@@ -177,7 +178,23 @@ public class AlertService {
         }
         UUID org = access.organizationId();
         UUID projectId = r.projectId();
-        if (r.serviceId() != null) {
+        UUID serviceId = r.serviceId();
+        UUID sloId = null;
+        if (metric == Metric.SLO_BURN_RATE) {
+            // The SLO decides the service; a burn-rate rule has no scope of its own.
+            if (r.sloId() == null) {
+                throw ApiException.badRequest("SLO_REQUIRED", "A burn-rate rule needs the SLO it watches (sloId)");
+            }
+            List<Map<String, Object>> slo = jdbc.queryForList(AlertSql.SLO_SCOPE, org, r.sloId());
+            if (slo.isEmpty()) {
+                throw ApiException.notFound("SLO_NOT_FOUND", "No such SLO");
+            }
+            sloId = r.sloId();
+            projectId = (UUID) slo.get(0).get("project_id");
+            serviceId = (UUID) slo.get(0).get("service_id");
+        } else if (r.sloId() != null) {
+            throw ApiException.badRequest("INVALID_METRIC", "Only slo_burn_rate rules watch an SLO");
+        } else if (serviceId != null) {
             List<UUID> p = jdbc.queryForList(AlertSql.SERVICE_PROJECT, UUID.class, org, r.serviceId());
             if (p.isEmpty()) {
                 throw ApiException.notFound("SERVICE_NOT_FOUND", "No such service");
@@ -193,7 +210,8 @@ public class AlertService {
         if (!channels.isEmpty() && count(AlertSql.COUNT_CHANNELS, org, csv(channels)) != channels.size()) {
             throw ApiException.badRequest("CHANNEL_NOT_FOUND", "Every channel must belong to this organization");
         }
-        return new Validated(metric, operator, threshold, window, severity, minRequests, projectId, r.serviceId(), channels);
+        return new Validated(metric, operator, threshold, window, severity, minRequests, projectId, serviceId, channels,
+                sloId);
     }
 
     private void link(OrgAccess access, UUID ruleId, List<UUID> channels) {
@@ -213,7 +231,8 @@ public class AlertService {
                 rs.getBoolean("enabled"), rs.getInt("min_requests"), rs.getBoolean("notify_on_resolve"),
                 rs.getObject("project_id", UUID.class), rs.getString("project_name"), rs.getObject("service_id", UUID.class),
                 rs.getString("service_name"), rs.getLong("firing"), channels, instant(rs, "last_evaluated_at"),
-                instant(rs, "created_at"), instant(rs, "updated_at"));
+                instant(rs, "created_at"), instant(rs, "updated_at"), rs.getObject("slo_id", UUID.class),
+                rs.getString("slo_name"));
     }
 
     // ----------------------------------------------------------------------------- channels

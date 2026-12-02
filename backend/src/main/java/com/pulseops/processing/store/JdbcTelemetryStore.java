@@ -12,6 +12,7 @@ import java.util.Map;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pulseops.errors.service.ErrorGrouping;
 import com.pulseops.processing.model.DbOperationRecord;
 import com.pulseops.processing.model.IngestBatch;
 import com.pulseops.processing.model.LogRecordData;
@@ -50,8 +51,8 @@ public class JdbcTelemetryStore implements TelemetryStore {
 
     static final String INSERT_ERROR_LOG = """
             INSERT INTO application_logs (organization_id, service_id, occurred_at, level, message, logger,
-                                          trace_id, span_id, attributes, received_at)
-            VALUES (?, ?, ?, 'ERROR', ?, ?, ?, ?, ?::jsonb, ?)
+                                          trace_id, span_id, attributes, received_at, fingerprint)
+            VALUES (?, ?, ?, 'ERROR', ?, ?, ?, ?, ?::jsonb, ?, ?)
             """;
 
     static final String INSERT_SPAN = """
@@ -64,8 +65,8 @@ public class JdbcTelemetryStore implements TelemetryStore {
 
     static final String INSERT_LOG = """
             INSERT INTO application_logs (organization_id, service_id, occurred_at, level, message, logger,
-                                          trace_id, span_id, attributes, received_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
+                                          trace_id, span_id, attributes, received_at, fingerprint)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
             """;
 
     static final String INSERT_DB_OPERATION = """
@@ -149,7 +150,8 @@ public class JdbcTelemetryStore implements TelemetryStore {
                 attributes.put("exception.stacktrace", f.stackTrace());
             }
             rows.add(new Object[]{batch.organizationId(), batch.serviceId(), Timestamp.from(e.occurredAt()), message,
-                    f == null ? null : f.type(), e.traceId(), e.spanId(), toJson(attributes), received});
+                    f == null ? null : f.type(), e.traceId(), e.spanId(), toJson(attributes), received,
+                    ErrorGrouping.of(e).fingerprint()});
         }
         jdbc.batchUpdate(INSERT_ERROR_LOG, rows);
     }
@@ -177,8 +179,10 @@ public class JdbcTelemetryStore implements TelemetryStore {
         Timestamp received = Timestamp.from(batch.receivedAt());
         List<Object[]> rows = new ArrayList<>(batch.logs().size());
         for (LogRecordData l : batch.logs()) {
+            ErrorGrouping.Grouping issue = ErrorGrouping.of(l);
             rows.add(new Object[]{batch.organizationId(), batch.serviceId(), Timestamp.from(l.occurredAt()),
-                    l.level(), l.message(), l.logger(), l.traceId(), l.spanId(), toJson(l.attributes()), received});
+                    l.level(), l.message(), l.logger(), l.traceId(), l.spanId(), toJson(l.attributes()), received,
+                    issue == null ? null : issue.fingerprint()});
         }
         jdbc.batchUpdate(INSERT_LOG, rows);
     }

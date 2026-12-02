@@ -31,9 +31,13 @@ It is **stateless**: no database, no files, nothing remembered between calls. It
 |---|---|---|
 | `high` | 3.0 | You'd rather see more and dismiss some |
 | `medium` (default) | 3.5 | Most installations |
-| `low` | 4.5 | Traffic with strong daily patterns makes noise |
+| `low` | 4.5 | Noisy services, or while a new service builds up a week of history |
 
 Minimum practical changes (for example, latency must rise by at least 50 ms and to 1.5× usual) apply at every sensitivity, so very stable services don't produce tiny findings.
+
+## Daily and weekly patterns
+
+With each series the backend also sends the same metric around the same time yesterday and a week ago. A change that is usual for this time of day on both days is not reported, and is counted on the Anomalies screen instead. The ML service still keeps nothing: the earlier days come with each request. See [Detection rules](../reference/detection-rules.md#daily-and-weekly-patterns).
 
 ## Is it working?
 

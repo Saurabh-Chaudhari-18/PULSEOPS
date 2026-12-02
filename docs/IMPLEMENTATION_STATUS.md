@@ -421,3 +421,16 @@ Full audit of the system (every endpoint, row-level security on every table, aut
 ## Demo data generator (2026-12-01)
 
 `scripts/demo_data.py` (DEVELOPMENT.md): three applications, seven services, 150 minutes of history and three live incidents through the real OTLP endpoint. Verified in the cloud: every OTLP message parses against the OTLP schema (traces, logs, metrics; no orphan spans; six service-to-service edges); the ML service's own detection run over the simulated minutes finds each incident three minutes after it starts (payment database p95 22 ms to 3 s, critical; inventory errors 53%, critical; mobile traffic down 90%, high) and no false alarms in the history; the full script runs against a stand-in API (setup, keys, alert rules, history, live loop, re-run fills only the gap). **Not yet run against the real backend.**
+
+## Service levels, error tracking, daily patterns — CODE COMPLETE, awaiting PC run (2026-12-02)
+
+**Completed (code, ADR-035–037):**
+- **SLOs and error budgets:** availability and latency objectives per service or endpoint over 7–30 days; budget left, burn rates (1 h, 6 h, 24 h), time to exhaustion, burn-down chart; burn-rate alert rules (multi-window) and a one-click recommended pair; *Service levels* screens.
+- **Error tracking:** every error line fingerprinted at ingestion and grouped into issues (exception type + application frames, or logger + message shape); counts per hour, first/last version, regressions; resolve, ignore, reopen, assign; *Errors* screens with trends and raw occurrences linked to traces.
+- **Daily and weekly patterns:** detection compares with the same time yesterday and a week ago and suppresses a change only when both days agree; the Anomalies screen counts such series.
+- Demo data creates three SLOs (one with burn-rate alerts); its exceptions fill the Errors screen.
+
+**Tests executed (cloud):** migrations V18–V19 applied to PostgreSQL 16 by `verify_migrations.sh` with new isolation and constraint checks; SLO counting and burn-down SQL, and every error-issue statement (upsert, regression, ignore, list, trends, summary, detail) run against real tables; offline Java check (no errors); grouping logic run directly (Java, Node, Python stacks; bounded input: 100 KB crafted line in 5 ms); ML tests 28/28 for detection, service and contract (incl. 6 new); frontend logic tests 50/50 (12 new); demo data against the stand-in API (SLOs and recommended alerts created); the ML detection simulation over the demo world unchanged (all three incidents, no false alarms). Real `tsc` on the PC: no errors.
+
+**Not yet done:** the backend suite in IntelliJ (new: `SloMathTest`, `ErrorGroupingTest`, extended alert, retention, processor and anomaly tests); `pytest` in the ML service on the PC; `npm test`; a live look with the demo data (Service levels, Errors, burn-rate alerts).
+

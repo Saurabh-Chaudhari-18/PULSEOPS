@@ -50,6 +50,8 @@ In the Docker deployment an unprivileged nginx container serves the app and prox
 | `alert` | Rules, channels, evaluator, delivery with retries |
 | `analytics` | Organization-wide traffic, rankings, incident statistics, reliability |
 | `deployment` | Versions of each service: detected from telemetry, announced by pipelines, recorded by people |
+| `slo` | Service level objectives, error budgets and burn rates (ADR-035) |
+| `errors` | Error fingerprints and issues: grouping, counts, triage (ADR-036) |
 | `topology` | Dependency map from spans |
 | `retention` | Retention policies and the hourly cleanup job |
 | `audit` | Append-only audit log |
@@ -61,15 +63,17 @@ In the Docker deployment an unprivileged nginx container serves the app and prox
 
 1. **Ingestion** (ADR-015/016/019): the key's SHA-256 hash is looked up under a hash-scoped RLS policy → tenant, project and service resolved → payload validated (size, structure, timestamps, IDs) → secrets redacted → **202 Accepted** → in-memory bounded queue (503 when full).
 2. **Processing:** route templates (low cardinality), one-minute API aggregates with mergeable latency histograms, spans (deduplicated per tenant), logs, database calls, runtime metric points.
-3. **Detection** (ADR-023/024), every minute: services with recent data are found via a transaction-local discovery policy; each service's series (requests, p95, errors, database p95, pool use, busiest endpoints) is built under its tenant and sent to the ML service; findings are stored and merged by the backend.
+3. **Detection** (ADR-023/024/037), every minute: services with recent data are found via a transaction-local discovery policy; each service's series (requests, p95, errors, database p95, pool use, busiest endpoints) is built under its tenant, with the same time yesterday and a week ago, and sent to the ML service; findings are stored and merged by the backend.
 4. **Correlation** (ADR-025): anomalies in the same project and time window join one active automatic incident; incidents auto-resolve when their anomalies end.
 5. **Root-cause analysis** (ADR-027): for new or grown incidents, signals for the incident period are compared with the period before; ten rules (ADR-027, ADR-031) produce ranked hypotheses with bounded confidence; TF-IDF cosine similarity finds similar resolved incidents. Stored as recommendations; the timeline notes when the leading hypothesis changes.
 6. **Alerts** (ADR-028), every minute: rules over the same read models or over incidents open and resolve firing episodes; deliveries go to email, webhook or Slack with retries.
 7. **Retention** (ADR-029), hourly: per tenant and data type, in batches.
    Every scheduled job first takes a lease in `job_leases`, so it runs on one backend instance at a time (ADR-032).
 8. **Deployments** (ADR-031): processing notes each batch's `service.version`; a new version (or a rollback after an hour's absence) becomes a deployment. Pipelines can announce deployments with their integration key. Root-cause analysis checks deployments around the problem's start; charts mark them.
-9. **Dependency map** (ADR-033): on request, spans of the period are aggregated into service-to-service, database, queue and external edges.
-10. **Dashboard:** REST with keyset pagination for lists; the web app refreshes live time ranges by polling (no server push in v1).
+9. **Error issues** (ADR-036): error lines get a fingerprint when stored; after the batch, its issues and hourly counts are updated in a separate transaction.
+10. **Service levels** (ADR-035): on request, good and bad requests of each objective are counted from the API aggregates; burn-rate rules are evaluated with the other alerts.
+11. **Dependency map** (ADR-033): on request, spans of the period are aggregated into service-to-service, database, queue and external edges.
+12. **Dashboard:** REST with keyset pagination for lists; the web app refreshes live time ranges by polling (no server push in v1).
 
 ## 4. Tenancy
 

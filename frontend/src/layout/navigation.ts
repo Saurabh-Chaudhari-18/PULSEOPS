@@ -4,12 +4,14 @@ import ApiOutlined from '@mui/icons-material/ApiOutlined';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import SubjectOutlined from '@mui/icons-material/SubjectOutlined';
 import TimelineOutlined from '@mui/icons-material/TimelineOutlined';
+import BugReportOutlined from '@mui/icons-material/BugReportOutlined';
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
 import ShowChartOutlined from '@mui/icons-material/ShowChartOutlined';
 import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined';
 import TroubleshootOutlined from '@mui/icons-material/TroubleshootOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
+import TrackChangesOutlined from '@mui/icons-material/TrackChangesOutlined';
 import AppsOutlined from '@mui/icons-material/AppsOutlined';
 import CableOutlined from '@mui/icons-material/CableOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
@@ -81,6 +83,14 @@ export function navGroups(orgId: string): NavGroup[] {
           keywords: ['errors', 'messages'],
         },
         {
+          key: 'errors',
+          label: 'Errors',
+          to: `${base}/errors`,
+          icon: BugReportOutlined,
+          permission: P.telemetryRead,
+          keywords: ['exceptions', 'issues', 'bugs', 'stack trace', 'sentry'],
+        },
+        {
           key: 'traces',
           label: 'Traces',
           to: `${base}/traces`,
@@ -138,6 +148,14 @@ export function navGroups(orgId: string): NavGroup[] {
     {
       label: 'Insights',
       items: [
+        {
+          key: 'slos',
+          label: 'Service levels',
+          to: `${base}/slos`,
+          icon: TrackChangesOutlined,
+          permission: P.telemetryRead,
+          keywords: ['slo', 'sla', 'error budget', 'burn rate', 'objectives', 'reliability'],
+        },
         {
           key: 'analytics',
           label: 'Analytics',

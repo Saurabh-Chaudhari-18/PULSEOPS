@@ -20,7 +20,9 @@ public final class AlertMetrics {
         REQUEST_RATE("request_rate", "Request rate", "req/s", false),
         DB_DURATION("db_duration", "Database p95", "ms", true),
         SERVICE_UNAVAILABLE("service_unavailable", "No requests at all", "", false),
-        INCIDENT_OPENED("incident_opened", "Incident opened", "", false);
+        INCIDENT_OPENED("incident_opened", "Incident opened", "", false),
+        /** How many times faster than "exactly on budget" an SLO spends its error budget (ADR-035). */
+        SLO_BURN_RATE("slo_burn_rate", "SLO burn rate", "×", true);
 
         public final String code;
         public final String label;
@@ -72,6 +74,9 @@ public final class AlertMetrics {
         if ("%".equals(metric.unit) && threshold > 100) {
             throw ApiException.badRequest("INVALID_THRESHOLD", "a percentage threshold must be between 0 and 100");
         }
+        if ("×".equals(metric.unit) && (threshold <= 0 || threshold > 1000)) {
+            throw ApiException.badRequest("INVALID_THRESHOLD", "a burn rate must be above 0 and at most 1000");
+        }
         if ("ms".equals(metric.unit) && threshold > 3_600_000) {
             throw ApiException.badRequest("INVALID_THRESHOLD", "a latency threshold must be at most 3,600,000 ms");
         }
@@ -100,6 +105,7 @@ public final class AlertMetrics {
     public static String format(Metric metric, double value) {
         return switch (metric.unit) {
             case "%" -> trim(value) + "%";
+            case "×" -> trim(Math.round(value * 10) / 10.0) + "×";
             case "ms" -> value < 10 ? String.format(Locale.ROOT, "%.1f ms", value) : Math.round(value) + " ms";
             case "req/s" -> value < 1 ? String.format(Locale.ROOT, "%.1f req/min", value * 60)
                     : String.format(Locale.ROOT, "%.1f req/s", value);
@@ -112,6 +118,24 @@ public final class AlertMetrics {
                                   String serviceName) {
         return metric.label + " " + format(metric, value) + " " + symbol(operator) + " " + format(metric, threshold)
                 + " over " + window(windowSeconds) + " on " + serviceName;
+    }
+
+    /** "SLO "Checkout availability" burns its error budget 16.2× too fast over 1 h (alert at ≥ 14.4×)". */
+    public static String describeBurn(String sloName, double value, String operator, double threshold, int windowSeconds) {
+        return "SLO \"" + sloName + "\" burns its error budget " + format(Metric.SLO_BURN_RATE, value) + " too fast over "
+                + window(windowSeconds) + " (alert at " + symbol(operator) + " " + format(Metric.SLO_BURN_RATE, threshold) + ")";
+    }
+
+    /** "SLO "Checkout availability" burn rate back to 0.8× (alert at ≥ 14.4×)". */
+    public static String describeBurnRecovered(String sloName, double value, String operator, double threshold) {
+        return "SLO \"" + sloName + "\" burn rate back to " + format(Metric.SLO_BURN_RATE, value) + " (alert at "
+                + symbol(operator) + " " + format(Metric.SLO_BURN_RATE, threshold) + ")";
+    }
+
+    /** The short window that must agree with a burn-rate rule's window: a twelfth of it, at least 5 minutes. */
+    public static int shortBurnWindow(int windowSeconds) {
+        int twelfth = windowSeconds / 12 / 60 * 60;
+        return Math.max(300, twelfth);
     }
 
     /** "Server error rate back to 0.4% (alert at > 5%) on order-service". */

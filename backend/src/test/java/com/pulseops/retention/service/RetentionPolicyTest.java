@@ -21,6 +21,9 @@ class RetentionPolicyTest {
         assertThat(RetentionPolicy.defaultDays(DataType.API_METRICS, SETTINGS)).isEqualTo(30);
         assertThat(RetentionPolicy.defaultDays(DataType.METRIC_POINTS, SETTINGS)).isEqualTo(30);
         assertThat(RetentionPolicy.defaultDays(DataType.ALERT_HISTORY, SETTINGS)).isEqualTo(365);
+        assertThat(RetentionPolicy.defaultDays(DataType.ERROR_ISSUE_COUNTS, SETTINGS)).isEqualTo(30);
+        assertThat(RetentionPolicy.defaultDays(DataType.ERROR_ISSUES, SETTINGS)).isEqualTo(365);
+        assertThat(DataType.ERROR_ISSUES.deleteSql()).contains("last_seen_at < ?");
     }
 
     @Test

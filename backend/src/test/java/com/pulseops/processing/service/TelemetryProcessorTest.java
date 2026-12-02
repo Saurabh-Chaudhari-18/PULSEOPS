@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 
 import com.pulseops.common.tenancy.TenantContext;
 import com.pulseops.deployment.service.DeploymentService;
+import com.pulseops.errors.service.ErrorIssueService;
 import com.pulseops.integration.domain.IntegrationType;
 import com.pulseops.integration.service.TelemetryReceptionRecorder;
 import com.pulseops.processing.model.EventType;
@@ -41,8 +42,9 @@ class TelemetryProcessorTest {
     private final TelemetryReceptionRecorder reception = mock(TelemetryReceptionRecorder.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
     private final DeploymentService deployments = mock(DeploymentService.class);
+    private final ErrorIssueService errorIssues = mock(ErrorIssueService.class);
     private final TelemetryProcessor processor = new TelemetryProcessor(TestProperties.defaults(), store, reception, tx,
-            deployments);
+            deployments, errorIssues);
 
     private final UUID orgId = UUID.randomUUID();
     private final UUID serviceId = UUID.randomUUID();
@@ -138,6 +140,29 @@ class TelemetryProcessorTest {
         verify(reception).recordReceived(orgId, serviceId, IntegrationType.JAVA_AGENT, now);
         assertThat(processor.stats().processed()).isEqualTo(1);
         assertThat(processor.stats().failed()).isEqualTo(0);
+    }
+
+    @Test
+    void errorsAreCountedAsIssuesAfterStorageAndAFailureThereCostsNothing() {
+        TelemetryEvent error = new TelemetryEvent(EventType.ERROR, "Boom", now, Map.of(), null, null,
+                new TelemetryEvent.Failure("X", "boom", null), null, null);
+        IngestBatch batch = batch(List.of(error));
+        doThrow(new IllegalStateException("issues table locked")).when(errorIssues).record(any(), anyList());
+
+        processor.process(batch);
+
+        verify(errorIssues).record(eq(batch), argThat(errors -> errors.size() == 1));
+        verify(reception).recordReceived(orgId, serviceId, IntegrationType.REST_API, now);
+        assertThat(processor.stats().processed()).isEqualTo(1);
+        assertThat(processor.stats().failed()).isEqualTo(0);
+    }
+
+    @Test
+    void batchesWithoutErrorsDoNotTouchIssues() {
+        processor.process(batch(List.of(new TelemetryEvent(EventType.CUSTOM, "x", now, Map.of(), null, null, null,
+                null, null))));
+
+        verify(errorIssues, never()).record(any(), anyList());
     }
 
     @Test

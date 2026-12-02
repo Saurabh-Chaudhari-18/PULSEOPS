@@ -184,7 +184,7 @@ See `ml-service/README.md`. In short: create a virtual environment in `ml-servic
 python scripts\demo_data.py --url http://localhost:18080
 ```
 
-It signs in as `demo@example.com`, creates (or reuses) the applications **Shop** (web-gateway, order-service, payment-service, inventory-service), **Mobile API** (mobile-bff, user-service) and **Analytics** (report-worker), an email alert channel and three alert rules, and issues one 7-day integration key per application. It then loads 150 minutes of normal history through the OTLP endpoint (traces across services, database calls, Kafka publish/consume, external calls to Stripe and a supplier API, logs, JVM and connection-pool metrics) and runs 30 live minutes:
+It signs in as `demo@example.com`, creates (or reuses) the applications **Shop** (web-gateway, order-service, payment-service, inventory-service), **Mobile API** (mobile-bff, user-service) and **Analytics** (report-worker), an email alert channel, three alert rules and three SLOs (one with burn-rate alerts), and issues one 7-day integration key per application. It then loads 150 minutes of normal history through the OTLP endpoint (traces across services, database calls, Kafka publish/consume, external calls to Stripe and a supplier API, logs, JVM and connection-pool metrics) and runs 30 live minutes:
 
 | Live minute | What happens | What PulseOps should show |
 |---|---|---|

@@ -785,6 +785,7 @@ def setup(api):
         keys[app["name"]] = credential["key"]
 
     alerts(api, o, services)
+    slos(api, o, services)
     return o, keys, services, last_seen
 
 
@@ -841,6 +842,33 @@ def alerts(api, o, services):
                     channelIds=[channel["id"]])
         api.call("POST", o + "/alerts/rules", body)
         print("Created alert rule '%s'" % rule["name"])
+
+
+def slos(api, o, services):
+    """Service level objectives the live incidents visibly spend, with burn-rate alerts on one."""
+    _, listing = api.call("GET", o + "/slos")
+    existing = (listing or {}).get("slos") or []
+    wanted = [
+        {"name": "Checkout availability", "serviceId": services["web-gateway"], "objective": "availability",
+         "targetPercent": 99.5, "windowDays": 7, "httpMethod": "POST", "routeTemplate": "/api/checkout",
+         "description": "Customers can place orders."},
+        {"name": "Payments availability", "serviceId": services["payment-service"], "objective": "availability",
+         "targetPercent": 99.9, "windowDays": 30},
+        {"name": "Order pages within 1 s", "serviceId": services["web-gateway"], "objective": "latency",
+         "targetPercent": 95, "latencyThresholdMs": 1000, "windowDays": 7, "httpMethod": "GET",
+         "routeTemplate": "/api/orders/{id}"},
+    ]
+    for slo in wanted:
+        if find(existing, slo["name"]):
+            continue
+        _, created = api.call("POST", o + "/slos", slo)
+        print("Created SLO '%s'" % slo["name"])
+        if slo["name"] == "Payments availability":
+            _, channels = api.call("GET", o + "/alerts/channels")
+            channel = find(channels, "Demo on-call (email)")
+            api.call("POST", "%s/slos/%s/recommended-alerts" % (o, created["slo"]["id"]),
+                     {"channelIds": [channel["id"]] if channel else []})
+            print("  with fast- and slow-burn alerts")
 
 
 # --------------------------------------------------------------------------------------------

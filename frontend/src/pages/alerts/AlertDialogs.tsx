@@ -16,7 +16,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { alertApi, catalogApi, projectApi } from '../../api/endpoints';
+import { alertApi, catalogApi, projectApi, sloApi } from '../../api/endpoints';
 import type { AlertMetric, AlertRule, AlertRuleInput, NotificationChannel, Severity } from '../../api/types';
 import { useFormError } from '../../lib/useFormError';
 import { METRICS, OPERATORS } from './alertMeta';
@@ -46,6 +46,12 @@ export function RuleDialog({
     queryFn: () => catalogApi.services(orgId),
     enabled: open,
   });
+  const slos = useQuery({
+    queryKey: ['slos', orgId, ''],
+    queryFn: () => sloApi.list(orgId),
+    enabled: open,
+  });
+  const [sloId, setSloId] = useState(rule?.sloId ?? '');
   const [name, setName] = useState(rule?.name ?? '');
   const [metric, setMetric] = useState<AlertMetric>(rule?.metric ?? 'error_rate');
   const [operator, setOperator] = useState<string>(rule?.operator ?? METRICS.error_rate.defaultOperator);
@@ -67,7 +73,9 @@ export function RuleDialog({
     setMetric(m);
     setOperator(METRICS[m].defaultOperator);
     setThreshold(String(METRICS[m].defaultThreshold));
+    if (m === 'slo_burn_rate') setWindowMinutes('60');
   };
+  const burn = metric === 'slo_burn_rate';
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -83,8 +91,9 @@ export function RuleDialog({
       enabled,
       minRequests: Number(minRequests) || 0,
       notifyOnResolve,
-      projectId: scope.startsWith('p:') ? scope.slice(2) : undefined,
-      serviceId: scope.startsWith('s:') ? scope.slice(2) : undefined,
+      projectId: !burn && scope.startsWith('p:') ? scope.slice(2) : undefined,
+      serviceId: !burn && scope.startsWith('s:') ? scope.slice(2) : undefined,
+      sloId: burn ? sloId : undefined,
       channelIds,
     };
     try {
@@ -172,27 +181,50 @@ export function RuleDialog({
               ))}
             </TextField>
           </Box>
-          <TextField
-            select
-            label="Services"
-            value={scope}
-            onChange={(e) => setScope(e.target.value)}
-            slotProps={{ select: { displayEmpty: true } }}
-          >
-            <MenuItem value="">Every service</MenuItem>
-            {(projects.data?.content ?? []).map((p) => (
-              <MenuItem key={p.id} value={`p:${p.id}`}>
-                All services of {p.name}
-              </MenuItem>
-            ))}
-            {(services.data?.content ?? [])
-              .filter((s) => s.status === 'ACTIVE')
-              .map((s) => (
-                <MenuItem key={s.id} value={`s:${s.id}`}>
-                  Only {s.name}
+          {burn && (
+            <TextField
+              select
+              label="SLO"
+              value={(slos.data?.slos ?? []).some((o) => o.id === sloId) ? sloId : ''}
+              onChange={(e) => setSloId(e.target.value)}
+              helperText="Also checks a twelfth of the window, so the alert stops soon after the burning does."
+              required
+            >
+              {(slos.data?.slos ?? []).length === 0 && (
+                <MenuItem value="" disabled>
+                  No SLOs yet: create one under Service levels
+                </MenuItem>
+              )}
+              {(slos.data?.slos ?? []).map((o) => (
+                <MenuItem key={o.id} value={o.id}>
+                  {o.name} ({o.serviceName})
                 </MenuItem>
               ))}
-          </TextField>
+            </TextField>
+          )}
+          {!burn && (
+            <TextField
+              select
+              label="Services"
+              value={scope}
+              onChange={(e) => setScope(e.target.value)}
+              slotProps={{ select: { displayEmpty: true } }}
+            >
+              <MenuItem value="">Every service</MenuItem>
+              {(projects.data?.content ?? []).map((p) => (
+                <MenuItem key={p.id} value={`p:${p.id}`}>
+                  All services of {p.name}
+                </MenuItem>
+              ))}
+              {(services.data?.content ?? [])
+                .filter((s) => s.status === 'ACTIVE')
+                .map((s) => (
+                  <MenuItem key={s.id} value={`s:${s.id}`}>
+                    Only {s.name}
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
           {meta.traffic && (
             <TextField
               label="Minimum requests in the window"
@@ -249,7 +281,7 @@ export function RuleDialog({
           <Button onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" variant="contained" disabled={busy || name.trim().length < 2}>
+          <Button type="submit" variant="contained" disabled={busy || name.trim().length < 2 || (burn && !sloId)}>
             {rule ? 'Save rule' : 'Create rule'}
           </Button>
         </DialogActions>
