@@ -27,7 +27,9 @@ export function fmtTarget(percent: number): string {
 export function fmtSli(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return DASH;
   if (value >= 1) return '100%';
-  const truncated = Math.floor(value * 100_000) / 1000;
+  // The small nudge absorbs floating-point error (0.9996 * 100000 is 99959.99…); the cap keeps a
+  // value just under 1 from reading as 100%.
+  const truncated = Math.min(99_999, Math.floor(value * 100_000 + 1e-6)) / 1000;
   return `${trimZeros(truncated.toFixed(3))}%`;
 }
 
@@ -35,7 +37,8 @@ export function fmtSli(value: number | null | undefined): string {
 export function fmtBudget(remaining: number | null | undefined): string {
   if (remaining === null || remaining === undefined || Number.isNaN(remaining)) return DASH;
   if (remaining < 0) return `Overspent by ${Math.round(-remaining * 100)}%`;
-  return `${Math.floor(remaining * 100)}%`;
+  // 0.29 * 100 is 28.999…: nudge before rounding down so it reads 29%.
+  return `${Math.min(100, Math.floor(remaining * 100 + 1e-6))}%`;
 }
 
 /** Burn rate: "0×", "0.4×", "16×". */

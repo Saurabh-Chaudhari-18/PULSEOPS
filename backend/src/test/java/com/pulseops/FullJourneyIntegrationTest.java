@@ -561,8 +561,9 @@ class FullJourneyIntegrationTest {
 
         // 13. Retention (Phase 17): periods per data type with usage, custom value, reset, cleanup run.
         JsonNode retention = body(call(carol, get(orgApi + "/retention?usage=true"), null, 200));
-        assertThat(retention.size()).isEqualTo(8);
-        assertThat(retention.toString()).contains("\"dataType\":\"application_logs\"");
+        assertThat(retention.size()).isEqualTo(10);
+        assertThat(retention.toString()).contains("\"dataType\":\"application_logs\"")
+                .contains("\"dataType\":\"error_issues\"").contains("\"dataType\":\"error_issue_counts\"");
         JsonNode changed = body(call(carol, put(orgApi + "/retention/application_logs"), "{\"retentionDays\":14}", 200));
         assertThat(changed.toString()).contains("\"retentionDays\":14,\"defaultDays\":7,\"custom\":true");
         call(carol, put(orgApi + "/retention/application_logs"), "{\"retentionDays\":0}", 400);

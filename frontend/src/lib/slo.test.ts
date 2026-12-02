@@ -24,11 +24,16 @@ describe('SLO formatting', () => {
   it('never rounds an imperfect SLI up to 100%', () => {
     expect(fmtSli(0.9999999)).toBe('99.999%');
     expect(fmtSli(1)).toBe('100%');
+    // Floating-point products just under a whole number still read correctly.
+    expect(fmtSli(0.9996)).toBe('99.96%');
+    expect(fmtSli(1 - 1e-12)).toBe('99.999%');
   });
 
   it('shows budget left, and overspending in words', () => {
     expect(fmtBudget(0.623)).toBe('62%');
     expect(fmtBudget(0)).toBe('0%');
+    expect(fmtBudget(0.29)).toBe('29%');
+    expect(fmtBudget(0.57)).toBe('57%');
     expect(fmtBudget(-0.4)).toBe('Overspent by 40%');
     expect(fmtBudget(null)).toBe('—');
   });

@@ -27,6 +27,9 @@ public final class SloMath {
     public static final double FAST_BURN = 14.4;
     public static final double SLOW_BURN = 6;
     /** Below this share of budget left an SLO is "at risk". */
+    /** Absorbs floating-point error before rounding down a count. */
+    static final double ROUNDING = 1e-6;
+
     public static final double AT_RISK_BUDGET = 0.25;
 
     public enum Status {
@@ -83,7 +86,9 @@ public final class SloMath {
     /** Bad requests the whole window may still contain before the objective is missed (never negative). */
     public static long badRequestsLeft(Counts c, double targetPercent) {
         double allowed = budget(targetPercent) * c.valid();
-        return Math.max(0, (long) Math.floor(allowed - c.bad()));
+        // 1 - 0.999 is a hair under 0.001 in floating point: without the nudge, 1,000,000 requests at
+        // 99.9% would allow 999 bad requests instead of 1,000.
+        return Math.max(0, (long) Math.floor(allowed - c.bad() + ROUNDING));
     }
 
     /**
