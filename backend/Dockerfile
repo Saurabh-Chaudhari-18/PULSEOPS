@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -DskipTests package \
  && cp target/pulseops-backend-*.jar /tmp/app.jar
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S pulseops && adduser -S -G pulseops -u 10001 pulseops
 WORKDIR /srv
 COPY --from=build /tmp/app.jar app.jar
