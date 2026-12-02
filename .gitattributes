@@ -11,3 +11,5 @@ Dockerfile text eol=lf
 *.png binary
 *.ico binary
 *.woff2 binary
+# Written by scripts/build_docs.py with LF endings on every platform.
+docs/site/index.html text eol=lf
