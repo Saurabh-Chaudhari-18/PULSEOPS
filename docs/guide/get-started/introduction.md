@@ -12,6 +12,7 @@ PulseOps puts those answers in one place:
 - **Since when, and how bad?** [Anomaly detection](../product/anomalies.md) compares every service with its own recent behaviour and says, in words, what moved and by how much.
 - **What changed?** [Deployments](../product/deployments.md) are detected automatically from the version your services report, and every chart marks them.
 - **Are we keeping our promises?** [Service levels](../product/service-levels.md) track objectives such as *99.9% of checkout requests succeed* and how much error budget is left; [Errors](../product/errors.md) groups every exception into issues with an owner and a status.
+- **What happened while nobody was looking?** [Replay](../product/replay.md) runs detection again over a past period and shows the incidents it would have found, with their likely causes.
 - **Where do I look first?** Each [incident](../product/incidents.md) gathers the slowest and failing traces, error logs and slowest database statements of its period, and [root cause analysis](../product/root-cause-analysis.md) ranks hypotheses such as *slow database queries*, *failing downstream dependency* or *deployment of version 2.5.0*, each with the numbers behind it and the steps to confirm it.
 
 ## How it works
@@ -48,6 +49,7 @@ PulseOps puts those answers in one place:
 | Deployments | Versions detected from telemetry, announced by pipelines or recorded by hand; marked on charts and used in analysis |
 | Errors | Exceptions and error lines grouped into issues; new and regressed issues per release; resolve, ignore, assign |
 | Service levels | Availability and latency objectives, error budgets, burn rates and burn-rate alerts |
+| Replay | Detection over any past period, minute by minute, with root-cause analysis; nothing live changes |
 | Intelligence | Anomaly detection that knows daily and weekly patterns, automatic incidents, root-cause hypotheses, similar past incidents |
 | Alerts | Threshold rules on services or incidents; email, Slack and webhook delivery with retries and history |
 | Analytics | Organization-wide traffic, slowest endpoints, time to acknowledge and resolve, reliability per service |

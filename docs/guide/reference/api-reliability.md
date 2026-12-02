@@ -1,6 +1,6 @@
-# Service levels and errors API
+# Service levels, errors and replay API
 
-SLOs and error issues. Paths are relative to `/api/v1/organizations/{orgId}` and need a bearer token.
+SLOs, error issues and replays. Paths are relative to `/api/v1/organizations/{orgId}` and need a bearer token.
 
 ## Service level objectives
 
@@ -126,3 +126,37 @@ Reading needs `telemetry.read`; changing an issue needs `incident.manage` (owner
 | `unresolved` | Reopens it |
 
 `assigneeId` must be an active member; `unassign: true` clears it. Errors: `400 INVALID_STATUS`, `ASSIGNEE_NOT_MEMBER`, `INVALID_SORT`, `INVALID_TIME_RANGE`, `QUERY_TOO_LONG`; `404 ISSUE_NOT_FOUND`.
+
+## Replay
+
+Detection over a past period ([Replay](../product/replay.md)). Reading needs `incident.read` (every role); starting, cancelling and deleting need `incident.manage` (owner, admin, member). Nothing a replay finds reaches live anomalies, incidents, alerts or analytics.
+
+| Method and path | Returns |
+|---|---|
+| `GET /replays` | `{replays, limits}`: the 50 newest replays, newest first, and `{minMinutes: 15, maxHours: 72, keep: 20}` |
+| `GET /replays/{id}` | `{replay, incidents, otherAnomalies, note}` |
+| `POST /replays` | `202` with the queued replay. Audited `replay.created`. |
+| `POST /replays/{id}/cancel` | The replay. A waiting one is cancelled at once; a running one stops at its next minute and keeps nothing. Audited `replay.cancelled`. |
+| `DELETE /replays/{id}` | `204`, with everything it found. Only when it has finished. Audited `replay.deleted`. |
+
+### Starting one
+
+```json
+{
+  "from": "2026-12-02T09:00:00Z",
+  "to": "2026-12-02T12:00:00Z",
+  "projectId": null,
+  "serviceId": "3c34658f-df5f-4abf-a840-cbbc90277eec",
+  "sensitivity": "medium"
+}
+```
+
+`from` and `to` are rounded down to the minute; a `to` in the future becomes the newest complete minute. Give `serviceId` for one service, `projectId` for one application, neither for all. `sensitivity` is `low`, `medium` or `high`; without it, the server's setting.
+
+### Progress and results
+
+Poll `GET /replays/{id}`. `replay.status` goes `queued` → `running` → `done`, or `failed` (with `error`) or `cancelled`; `progress` runs from 0 to 1 and `minutesDone` counts replayed minutes. When it is done, `replay.summary` has `services, minutes, seriesEvaluated, seriesSkipped, skipReasons, anomaliesFound, incidentsFound, evaluationMinutes, historyMinutes, durationMs`.
+
+Each of `incidents`: `id, projectId, projectName, title, summary, severity, startedAt, endedAt` (`null` when still unusual at the end of the period), `services`, `period` and `baseline` of its analysis, `hypotheses` (the same fields as an incident's [analysis](api-intelligence.md)), `analysisError`, and its `anomalies`. Each anomaly: `id, incidentId, serviceId, serviceName, metric, scope, anomalyType, severity, observedValue, expectedValue, score, reason, detectedAt` (the replayed minute it was first found), `lastSeenAt, windowStart, windowEnd, endedAt, occurrences`. `otherAnomalies` are those that did not open or join an incident.
+
+Errors: `400 INVALID_PERIOD`, `PERIOD_TOO_SHORT`, `PERIOD_TOO_LONG`, `INVALID_SENSITIVITY`, `NO_DATA`, `SERVICE_NOT_IN_PROJECT`; `404 PROJECT_NOT_FOUND`, `SERVICE_NOT_FOUND`, `REPLAY_NOT_FOUND`; `409 REPLAY_RUNNING` (one replay queued or running per organization; deleting one that has not finished).

@@ -105,6 +105,11 @@ export function AnomaliesPage() {
       <PageHeader
         title="Anomalies"
         description="Measurements that moved far from their own recent baseline. Related anomalies are grouped into incidents."
+        actions={
+          <Button component={RouterLink} to={`/o/${orgId}/replays`} variant="outlined">
+            Replay a past period
+          </Button>
+        }
       />
       <DetectionLine orgId={orgId} />
       <FilterBar>

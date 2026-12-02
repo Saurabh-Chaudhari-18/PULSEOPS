@@ -78,4 +78,4 @@ Every change is recorded in the [audit log](../admin/audit-log.md) as `error_iss
 ## Related
 
 - [Logs](logs.md) and [Traces](traces.md)
-- [Service levels and errors API](../reference/api-reliability.md#error-tracking)
+- [Service levels, errors and replay API](../reference/api-reliability.md#error-tracking)

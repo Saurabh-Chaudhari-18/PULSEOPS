@@ -111,6 +111,18 @@ Every error response carries a stable `code`. This page lists them by area, with
 | 404 | `SLO_NOT_FOUND`, `ISSUE_NOT_FOUND` | No such SLO or error issue in this organization |
 | 409 | `SLO_NAME_TAKEN` | Another SLO has this name |
 
+## Replay
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `INVALID_PERIOD` | Give `from` and `to`, with `from` before `to` and in the past |
+| 400 | `PERIOD_TOO_SHORT`, `PERIOD_TOO_LONG` | A replay covers 15 minutes to 72 hours |
+| 400 | `INVALID_SENSITIVITY` | Sensitivity is `low`, `medium` or `high` |
+| 400 | `NO_DATA` | No requests or database calls were stored in that period for what you chose |
+| 400 | `SERVICE_NOT_IN_PROJECT` | The service belongs to another application than the one given |
+| 404 | `REPLAY_NOT_FOUND`, `PROJECT_NOT_FOUND` | No such replay or application in this organization |
+| 409 | `REPLAY_RUNNING` | A replay is already queued or running (one at a time per organization), or you tried to delete one that has not finished |
+
 ## Incidents and anomalies
 
 | Status | Code | Meaning |

@@ -45,6 +45,9 @@ A service level objective is a promise such as "99.9% of checkout requests succe
 **How does PulseOps decide two errors are the same issue?**
 By the exception type and the top three application stack frames (line numbers ignored), or, for a plain error line, by the logger and the message with numbers and ids removed. See [Errors](../product/errors.md#how-errors-are-grouped).
 
+**Can I run detection on data that's already stored?**
+Yes: **Insights → Replay** runs detection again over any past period from 15 minutes to 72 hours, minute by minute, and shows the anomalies and incidents it would have reported, with their likely causes. Nobody is notified and live data doesn't change. See [Replay](../product/replay.md).
+
 **Can I trust the root cause?**
 Treat it as a well-informed lead, not a verdict. Each hypothesis shows the measured facts behind it and what argues against it, and confidence never exceeds 0.9. Check the evidence before acting.
 

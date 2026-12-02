@@ -89,4 +89,4 @@ The second, short window makes the alert stop soon after the burning does, inste
 
 - [Alerts](alerts.md)
 - [Metrics and definitions](../reference/metrics.md#service-levels)
-- [Service levels and errors API](../reference/api-reliability.md#service-level-objectives)
+- [Service levels, errors and replay API](../reference/api-reliability.md#service-level-objectives)

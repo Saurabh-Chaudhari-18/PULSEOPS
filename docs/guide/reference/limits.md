@@ -94,6 +94,15 @@ Every limit in one place. Limits marked *configurable* can be changed by the ope
 | Error list range | 31 days; up to 100 issues per page |
 | Earlier days compared by detection | Yesterday and 7 days ago, 15 usable minutes each, both must agree |
 
+## Replay
+
+| Item | Value |
+|---|---|
+| Period | 15 minutes to 72 hours per replay |
+| At the same time | One replay queued or running per organization; replays of different organizations take turns |
+| Kept | The newest 20 finished replays per organization |
+| History per minute | The same as live detection: 180 minutes before each replayed minute, plus yesterday and 7 days ago |
+
 ## Retention
 
 | Data | Default | Range |

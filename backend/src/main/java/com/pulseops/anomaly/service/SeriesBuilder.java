@@ -67,16 +67,16 @@ public final class SeriesBuilder {
 
     /** Database p95 per minute: (calls, p95). */
     public static List<Built> database(UUID serviceId, List<Instant> minutes, Map<Instant, double[]> data) {
-        if (data.isEmpty()) {
-            return List.of();
-        }
         List<MlClient.Point> points = new ArrayList<>(minutes.size());
+        boolean any = false;
         for (Instant t : minutes) {
             double[] v = data.get(t);
+            any |= v != null;
             points.add(v == null ? new MlClient.Point(t, null, 0L)
                     : new MlClient.Point(t, v[1], (long) v[0]));
         }
-        return List.of(built(serviceId, "db_duration", SERVICE_SCOPE, points));
+        // Only minutes in the range count: data read for a longer period (replay) may have none here.
+        return any ? List.of(built(serviceId, "db_duration", SERVICE_SCOPE, points)) : List.of();
     }
 
     /** Pool utilisation per minute: (used, max). Minutes without a positive max are absent. */

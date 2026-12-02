@@ -12,6 +12,7 @@ import TroubleshootOutlined from '@mui/icons-material/TroubleshootOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import TrackChangesOutlined from '@mui/icons-material/TrackChangesOutlined';
+import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import AppsOutlined from '@mui/icons-material/AppsOutlined';
 import CableOutlined from '@mui/icons-material/CableOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
@@ -163,6 +164,14 @@ export function navGroups(orgId: string): NavGroup[] {
           icon: BarChartOutlined,
           permission: P.analyticsRead,
           keywords: ['reports', 'reliability', 'traffic', 'sla'],
+        },
+        {
+          key: 'replays',
+          label: 'Replay',
+          to: `${base}/replays`,
+          icon: HistoryOutlined,
+          permission: P.incidentRead,
+          keywords: ['backfill', 'past', 'history', 're-run detection', 'what if', 'sensitivity'],
         },
       ],
     },

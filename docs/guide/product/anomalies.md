@@ -77,10 +77,12 @@ If an anomaly is not a problem (a planned load test, a known maintenance window)
 
 - **Daily and weekly patterns need history.** A change that is usual for this time of day on both of the last two comparable days (yesterday and a week ago) is not reported, so a normal morning ramp-up stays quiet once a service has a week of data. Before that, a ramp can look like a spike against a quiet night. If that is noisy for you, use a lower sensitivity (`PULSEOPS_ANOMALY_SENSITIVITY=low`).
 - **A problem that lasts for hours becomes the new normal.** After about 90 minutes it starts to dominate the baseline and is no longer reported as unusual. Incidents already opened stay open.
-- **Detection needs the ML service.** When it is down, nothing is detected and incidents are not auto-resolved; the status line says so.
+- **Detection needs the ML service.** When it is down, nothing is detected and incidents are not auto-resolved; the status line says so. Afterwards, [replay](replay.md) the period it missed.
+- **Detection only judges the last few minutes.** Data that arrives late, or a period you want to look at again, is not judged by itself: use **Replay a past period** at the top of the screen.
 
 ## Related
 
 - [Incidents](incidents.md): how anomalies are grouped
+- [Replay](replay.md): run detection again over a past period
 - [Detection rules](../reference/detection-rules.md): every number used above
 - [ML service](../self-hosting/ml-service.md): running and configuring detection

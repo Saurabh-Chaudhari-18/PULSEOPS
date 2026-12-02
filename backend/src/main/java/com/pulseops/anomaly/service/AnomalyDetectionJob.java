@@ -204,7 +204,7 @@ public class AnomalyDetectionJob {
     }
 
     /** Exclusive end of the newest complete minute whose telemetry has had time to arrive. */
-    static Instant evaluationEnd(Instant now) {
+    public static Instant evaluationEnd(Instant now) {
         long seconds = now.minus(EXPORT_LAG).getEpochSecond();
         return Instant.ofEpochSecond(Math.floorDiv(seconds, 60) * 60);
     }
@@ -307,30 +307,37 @@ public class AnomalyDetectionJob {
     }
 
     List<Built> seriesFor(UUID orgId, UUID serviceId, List<Instant> minutes, Instant from, Instant to) {
+        return build(serviceId, load(orgId, serviceId, from, to), minutes);
+    }
+
+    /**
+     * One service's per-minute data between {@code from} and {@code to}, as read from storage: the
+     * whole service, its busiest endpoints, database calls and pool use. Replay (ADR-038) reads a
+     * long period once and builds the series of every minute from it.
+     */
+    public record ServiceData(Map<Instant, RequestMinute> service, Map<String, Map<Instant, RequestMinute>> endpoints,
+                              Map<Instant, double[]> database, Map<Instant, double[]> pool) {
+    }
+
+    public ServiceData load(UUID orgId, UUID serviceId, Instant from, Instant to) {
         Timestamp f = Timestamp.from(from);
         Timestamp t = Timestamp.from(to);
-        List<Built> out = new ArrayList<>();
-
         Map<Instant, RequestMinute> service = new HashMap<>();
         jdbc.query(AnomalySql.API_SERVICE_MINUTES, rs -> {
             service.put(rs.getTimestamp("t").toInstant(), requestMinute(rs));
         }, orgId, serviceId, f, t);
-        out.addAll(SeriesBuilder.requests(serviceId, SeriesBuilder.SERVICE_SCOPE, minutes, service));
 
         Map<String, Map<Instant, RequestMinute>> endpoints = new LinkedHashMap<>();
         jdbc.query(AnomalySql.API_ENDPOINT_MINUTES, rs -> {
             String scope = rs.getString("http_method") + " " + rs.getString("route_template");
-            endpoints.computeIfAbsent(scope, k -> new HashMap<>())
+            endpoints.computeIfAbsent(truncate(scope), k -> new HashMap<>())
                     .put(rs.getTimestamp("t").toInstant(), requestMinute(rs));
         }, orgId, serviceId, f, t, TOP_ENDPOINTS, orgId, serviceId, f, t);
-        endpoints.forEach((scope, data) -> out.addAll(SeriesBuilder.requests(serviceId, truncate(scope), minutes,
-                data)));
 
         Map<Instant, double[]> db = new HashMap<>();
         jdbc.query(AnomalySql.DB_MINUTES, rs -> {
             db.put(rs.getTimestamp("t").toInstant(), new double[]{rs.getLong("calls"), rs.getDouble("p95")});
         }, orgId, serviceId, f, t);
-        out.addAll(SeriesBuilder.database(serviceId, minutes, db));
 
         Map<Instant, double[]> pool = new HashMap<>();
         jdbc.query(AnomalySql.POOL_MINUTES, rs -> {
@@ -339,7 +346,17 @@ public class AnomalyDetectionJob {
             double max = rs.getDouble("max");
             pool.put(rs.getTimestamp("t").toInstant(), new double[]{usedNull ? Double.NaN : used, rs.wasNull() ? 0 : max});
         }, orgId, serviceId, f, t);
-        out.addAll(SeriesBuilder.pool(serviceId, minutes, pool));
+        return new ServiceData(service, endpoints, db, pool);
+    }
+
+    /** The series sent to the ML service for these minutes; minutes without data count as empty. */
+    public static List<Built> build(UUID serviceId, ServiceData data, List<Instant> minutes) {
+        List<Built> out = new ArrayList<>(SeriesBuilder.requests(serviceId, SeriesBuilder.SERVICE_SCOPE, minutes,
+                data.service()));
+        data.endpoints().forEach((scope, perMinute) -> out.addAll(SeriesBuilder.requests(serviceId, scope, minutes,
+                perMinute)));
+        out.addAll(SeriesBuilder.database(serviceId, minutes, data.database()));
+        out.addAll(SeriesBuilder.pool(serviceId, minutes, data.pool()));
         return out;
     }
 
@@ -385,7 +402,7 @@ public class AnomalyDetectionJob {
      * Groups skip reasons: text before a colon, numbers replaced by N, e.g.
      * "insufficient history: 12 usable baseline points, 30 needed" -> "insufficient history".
      */
-    static String skipCategory(String reason) {
+    public static String skipCategory(String reason) {
         if (reason == null || reason.isBlank()) {
             return "unspecified";
         }

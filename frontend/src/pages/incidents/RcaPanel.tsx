@@ -24,7 +24,7 @@ export function Confidence({ value, label }: { value: number; label: string }) {
   );
 }
 
-function HypothesisCard({ h, orgId, rank }: { h: Hypothesis; orgId: string; rank: number }) {
+export function HypothesisCard({ h, orgId, rank }: { h: Hypothesis; orgId: string; rank: number }) {
   return (
     <Box sx={{ py: 2.25, '& + &': { borderTop: 1, borderColor: 'divider' } }}>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'baseline', flexWrap: 'wrap' }}>

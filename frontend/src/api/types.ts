@@ -1093,3 +1093,103 @@ export interface ErrorIssueUpdate {
   assigneeId?: string;
   unassign?: boolean;
 }
+
+// Replay: detection over a past period (ADR-038)
+
+export type ReplayStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+export type Sensitivity = 'low' | 'medium' | 'high';
+
+export interface ReplaySummary {
+  services: number;
+  minutes: number;
+  seriesEvaluated: number;
+  seriesSkipped: number;
+  skipReasons: Record<string, number>;
+  anomaliesFound: number;
+  incidentsFound: number;
+  evaluationMinutes: number;
+  historyMinutes: number;
+  durationMs: number | null;
+}
+
+export interface ReplayRun {
+  id: string;
+  from: string;
+  to: string;
+  projectId: string | null;
+  projectName: string | null;
+  serviceId: string | null;
+  serviceName: string | null;
+  sensitivity: Sensitivity;
+  status: ReplayStatus;
+  cancelRequested: boolean;
+  minutesDone: number;
+  minutesTotal: number;
+  /** 0–1. */
+  progress: number;
+  summary: ReplaySummary | null;
+  error: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdByName: string | null;
+}
+
+export interface ReplayList {
+  replays: ReplayRun[];
+  limits: { minMinutes: number; maxHours: number; keep: number };
+}
+
+export interface ReplayAnomaly {
+  id: string;
+  incidentId: string | null;
+  serviceId: string;
+  serviceName: string;
+  metric: string;
+  scope: string;
+  anomalyType: string;
+  severity: Severity;
+  observedValue: number | null;
+  expectedValue: number | null;
+  score: number;
+  reason: string | null;
+  detectedAt: string;
+  lastSeenAt: string;
+  windowStart: string;
+  windowEnd: string;
+  /** Null when it was still unusual at the end of the period. */
+  endedAt: string | null;
+  occurrences: number;
+}
+
+export interface ReplayIncident {
+  id: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  summary: string | null;
+  severity: Severity;
+  startedAt: string;
+  endedAt: string | null;
+  services: string[];
+  period: { from: string; to: string } | null;
+  baseline: { from: string; to: string } | null;
+  hypotheses: Hypothesis[];
+  analysisError: string | null;
+  anomalies: ReplayAnomaly[];
+}
+
+export interface ReplayDetail {
+  replay: ReplayRun;
+  incidents: ReplayIncident[];
+  otherAnomalies: ReplayAnomaly[];
+  note: string;
+}
+
+export interface ReplayInput {
+  from: string;
+  to: string;
+  projectId?: string;
+  serviceId?: string;
+  sensitivity?: Sensitivity;
+}

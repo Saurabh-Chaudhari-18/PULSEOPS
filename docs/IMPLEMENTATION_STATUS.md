@@ -434,3 +434,16 @@ Full audit of the system (every endpoint, row-level security on every table, aut
 
 **Not yet done:** the backend suite in IntelliJ (new: `SloMathTest`, `ErrorGroupingTest`, extended alert, retention, processor and anomaly tests); `pytest` in the ML service on the PC; `npm test`; a live look with the demo data (Service levels, Errors, burn-rate alerts).
 
+
+## Replay and one-command start — DONE, verified end to end in the cloud (2026-12-02)
+
+**Completed (ADR-038):**
+- **Replay:** detection over a stored period (15 min–72 h; everything, one application or one service; low/medium/high sensitivity) on a background thread; live rules for anomalies and incidents followed minute by minute; root-cause analysis of each incident found; results in their own tables (`replay_runs`, `replay_incidents`, `replay_anomalies`, V20) so nothing live changes and nobody is notified; cancel, delete, the newest 20 kept; *Replay* screens (list, start dialog, progress, results with likely causes and anomalies).
+- `demo_data.py --past-incidents`: the three demo incidents loaded as past data at once.
+- `scripts/start-dev.ps1`: database container, ML service and web app in one command on Windows; `-Stop`.
+- `verify_migrations.sh` now fails for any table with an `organization_id` that lacks forced row-level security.
+- Fixes found on the way: the CI failures of run #22 (SLO rounding, retention count); the same rounding in the web app's budget and SLI formatting.
+
+**Tests executed (cloud), with the backend's real dependencies from the PC's Maven cache:** the **whole backend suite, 362/362**, including the end-to-end journey against PostgreSQL 16 (now with a replay: queued → done, the anomaly and incident found, analysis present, no live incident or alert created, validation errors, cross-tenant 404s) and the new `ReplayEngineTest`; migrations V1–V20 and the new isolation checks; the frontend's replay helpers (8 tests) and formatting; real `tsc` on the PC: no errors. **End to end with the real detection code:** the backend running against PostgreSQL, the ML service's own detection code behind a small HTTP server, `demo_data.py --past-incidents` loaded, then a replay of the hour: 7 services, 60 minutes, 3,660 series judged in about 6 seconds; it found the deployment/supplier incident (likely causes: slow database queries 0.90, pool exhaustion 0.85, deployment of 2.5.0 0.75) and the mobile traffic drop. **Replay matches live detection:** after a real 30-minute live run of the demo, replaying the same period found the same two incidents with the same titles and services, each starting within a minute of the live one, and the same leading hypotheses (pool exhaustion 0.60/0.65, failing downstream dependency; for the traffic drop only weak hypotheses, live and replayed, see KNOWN_ISSUES #73). The run also corrected the demo guide: the supplier outage joins the first incident (same application) rather than opening its own.
+
+**Not yet done:** `start-dev.ps1` has not been run on Windows (no PowerShell in the cloud); the web app's replay screens have not been looked at in a browser; `npm test` on the PC.

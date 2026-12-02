@@ -26,6 +26,10 @@ import type {
   ErrorIssueDetail,
   ErrorIssueList,
   ErrorIssueUpdate,
+  ReplayDetail,
+  ReplayInput,
+  ReplayList,
+  ReplayRun,
   SloInput,
   SloList,
   TraceDetail,
@@ -347,4 +351,12 @@ export const errorApi = {
   get: (orgId: string, id: string) => api.get<ErrorIssueDetail>(`${org(orgId)}/errors/${id}`),
   update: (orgId: string, id: string, update: ErrorIssueUpdate) =>
     api.patch<ErrorIssueDetail>(`${org(orgId)}/errors/${id}`, update),
+};
+
+export const replayApi = {
+  list: (orgId: string) => api.get<ReplayList>(`${org(orgId)}/replays`),
+  get: (orgId: string, id: string) => api.get<ReplayDetail>(`${org(orgId)}/replays/${id}`),
+  create: (orgId: string, input: ReplayInput) => api.post<ReplayRun>(`${org(orgId)}/replays`, input),
+  cancel: (orgId: string, id: string) => api.post<ReplayRun>(`${org(orgId)}/replays/${id}/cancel`),
+  remove: (orgId: string, id: string) => api.delete<void>(`${org(orgId)}/replays/${id}`),
 };

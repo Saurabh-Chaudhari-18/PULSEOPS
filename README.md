@@ -17,10 +17,13 @@ Everything is free and open source. No paid AI APIs, no hosted dependencies.
 | **Logs and traces** | Searchable logs with level histogram; trace search and span waterfall; logs ↔ traces ↔ database calls linked |
 | **Dependency map** | Which services call which, and which databases, queues and external APIs they depend on, with call rate, failures and latency per connection |
 | **Deployments** | New versions detected from OpenTelemetry's `service.version`, announced from CI pipelines, or recorded by hand; shown on charts and used in root-cause analysis |
-| **Anomaly detection** | Robust statistics in a small Python service, compared against each service's own recent baseline, with guards against noise |
+| **Anomaly detection** | Robust statistics in a small Python service, compared against each service's own recent baseline and the same time yesterday and a week ago, with guards against noise |
+| **Replay** | Detection run again over any past period of stored telemetry, minute by minute, with root-cause analysis of what it finds; nothing live changes |
 | **Incidents** | Related anomalies grouped automatically; lifecycle, comments, timeline and evidence; manual incidents too |
 | **Root cause analysis** | Ten evidence-based rules (including "deployed just before the problem") produce ranked hypotheses with bounded confidence; similar past incidents found by TF-IDF |
 | **Alerts** | Threshold rules on services or incidents; email, webhook and Slack delivery with retries and history |
+| **Service levels** | Availability and latency objectives with error budgets, burn rates and multi-window burn-rate alerts |
+| **Error tracking** | Exceptions and error lines grouped into issues with trends, versions, regressions, owners and status |
 | **Analytics** | Organization traffic, endpoint ranking, MTTA/MTTR, reliability per service |
 | **Administration** | Roles (owner, admin, member, viewer), audit log, data retention per type |
 
@@ -48,7 +51,7 @@ Open <http://localhost:8088>. Email verification needs SMTP (`smtp.env`) or `PUL
 
 ## Development
 
-Runs on an 8 GB machine without Docker: PostgreSQL, the backend, the ML service and the Vite dev server started individually. See [DEVELOPMENT](docs/DEVELOPMENT.md).
+Runs on an 8 GB machine without Docker: PostgreSQL, the backend, the ML service and the Vite dev server started individually. On Windows, `.\scripts\start-dev.ps1` starts the database, ML service and web app in one go. See [DEVELOPMENT](docs/DEVELOPMENT.md).
 
 | Component | Stack | Tests |
 |---|---|---|

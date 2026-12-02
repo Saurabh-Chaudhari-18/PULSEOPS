@@ -478,6 +478,73 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 
+-- V20 replays: one active replay per organization; results are tenant-isolated and go with their run.
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000a';
+INSERT INTO replay_runs (id, organization_id, period_from, period_to, sensitivity, minutes_total)
+ VALUES ('72000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',
+         now() - interval '2 hours', now() - interval '1 hour','medium',60);
+INSERT INTO replay_incidents (id, run_id, organization_id, project_id, title, severity, started_at)
+ VALUES ('72000000-0000-0000-0000-000000000002','72000000-0000-0000-0000-000000000001',
+         '20000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000001','Latency increase','high',now());
+INSERT INTO replay_anomalies (run_id, organization_id, incident_id, service_id, metric, scope, anomaly_type, severity,
+                              detected_at, last_seen_at, window_start, window_end)
+ VALUES ('72000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',
+         '72000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-00000000000a','response_latency','service',
+         'spike','high',now(),now(),now(),now());
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO replay_runs (organization_id, period_from, period_to, sensitivity, minutes_total)
+     VALUES ('20000000-0000-0000-0000-00000000000a', now() - interval '2 hours', now(),'medium',120);
+    RAISE EXCEPTION 'a second active replay was accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE replay_runs SET status = 'done' WHERE id = '72000000-0000-0000-0000-000000000001';
+    RAISE EXCEPTION 'a finished replay without a finish time was accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO replay_runs (organization_id, period_from, period_to, sensitivity, minutes_total)
+     VALUES ('20000000-0000-0000-0000-00000000000b', now() - interval '2 hours', now(),'medium',120);
+    RAISE EXCEPTION 'RLS breach: replay written into another tenant';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $$;
+COMMIT;
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000b';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM replay_runs) + (SELECT count(*) FROM replay_incidents)
+     + (SELECT count(*) FROM replay_anomalies) <> 0 THEN
+    RAISE EXCEPTION 'RLS breach: replays cross-tenant';
+  END IF;
+END $$;
+COMMIT;
+BEGIN;
+SET LOCAL app.current_org_id = '20000000-0000-0000-0000-00000000000a';
+UPDATE replay_runs SET status = 'done', finished_at = now() WHERE id = '72000000-0000-0000-0000-000000000001';
+DELETE FROM replay_runs WHERE id = '72000000-0000-0000-0000-000000000001';
+DO $$ BEGIN
+  IF (SELECT count(*) FROM replay_incidents) + (SELECT count(*) FROM replay_anomalies) <> 0 THEN
+    RAISE EXCEPTION 'deleting a replay must delete what it found';
+  END IF;
+END $$;
+COMMIT;
+
+-- Every table that holds tenant data enforces row-level security, now and in every later migration.
+DO $$ DECLARE missing text; BEGIN
+  SELECT string_agg(c.relname, ', ') INTO missing
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+  WHERE c.relkind = 'r'
+    AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'organization_id'
+                AND NOT a.attisdropped)
+    AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity
+         OR NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid));
+  IF missing IS NOT NULL THEN RAISE EXCEPTION 'tables with tenant data but no forced RLS policy: %', missing; END IF;
+END $$;
+
 -- V17 job leases: one holder at a time; an expired lease can be taken over.
 INSERT INTO job_leases (name, holder, acquired_at, expires_at) VALUES ('verify-job', 'a', now(), now() + interval '1 minute');
 DO $$ DECLARE taken int; BEGIN

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 PulseOps demo data: three applications, seven services that call each other, two hours of
-normal history, then a live run with three incidents. DEVELOPMENT ONLY.
+normal history, then a live run with three problems (two incidents). DEVELOPMENT ONLY.
 
 It signs in as the demo account (creating it, the organization, applications, services, an
 email alert channel and two alert rules if they are missing), issues one integration key per
@@ -20,6 +20,7 @@ Uses only the Python standard library (3.8+). Telemetry goes in through the real
   python scripts/demo_data.py                      # history + 30 live minutes
   python scripts/demo_data.py --url http://localhost:18080
   python scripts/demo_data.py --live-minutes 0     # history only
+  python scripts/demo_data.py --past-incidents     # the incidents as past data, at once: for Replay
 """
 
 import argparse
@@ -913,12 +914,49 @@ def announce(api, keys, service, version, description, commit, at):
         print("  deployment announcement for %s %s not recorded (%d)" % (service, version, e.code))
 
 
+def play(api, keys, world, versions, start, end, live):
+    """The incident timeline from start to end in 15-second slices: in real time when live, else at once."""
+    announced = set()
+    last = start
+    step = 15
+    while last < end:
+        target = last + timedelta(seconds=step)
+        if live:
+            delay = (target - datetime.now(timezone.utc)).total_seconds()
+            if delay > 0:
+                time.sleep(delay)
+        minute = world.minute_of(last)
+        if minute >= DEPLOY_BAD and "bad" not in announced:
+            announced.add("bad")
+            announce(api, keys, "payment-service", versions[1], "Faster checkout: new payment lookup query",
+                     "c0ffee42", last)
+        if minute >= DEPLOY_FIX and "fix" not in announced:
+            announced.add("fix")
+            announce(api, keys, "payment-service", versions[2], "Add index on payments(order_id, status)",
+                     "a11ce5ed", last)
+        send(api, keys, world, world.generate(last, step), last)
+        last = target
+        state = []
+        if world.payment_broken(last):
+            state.append("payments failing")
+        if world.supplier_down(last):
+            state.append("supplier down")
+        if world.mobile_drop(last):
+            state.append("mobile traffic down")
+        sys.stdout.write("\r  minute %4.1f of %d  %-60s" % (world.minute_of(last), round((end - start).total_seconds() / 60),
+                                                           ", ".join(state) or "all healthy"))
+        sys.stdout.flush()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Load PulseOps with demo applications, history and live incidents.")
     parser.add_argument("--url", default=os.environ.get("PULSEOPS_BACKEND_URL", "http://localhost:8080"),
                         help="backend address (default: PULSEOPS_BACKEND_URL or http://localhost:8080)")
     parser.add_argument("--history-minutes", type=int, default=150, help="normal history to load first (30-1440)")
     parser.add_argument("--live-minutes", type=int, default=30, help="live minutes with incidents (0 = none)")
+    parser.add_argument("--past-incidents", action="store_true",
+                        help="load the incidents as the last 30 minutes of history, at once, instead of live; "
+                             "then find them with Replay")
     args = parser.parse_args()
 
     host = urllib.parse.urlparse(args.url).hostname
@@ -926,6 +964,7 @@ def main():
         raise SystemExit("This script creates an account with a published password: run it only against PulseOps "
                          "on this machine (got %s)." % host)
     history = max(30, min(args.history_minutes, 1440))
+    incident_minutes = 30 if args.past_incidents else 0
 
     api = Api(args.url)
     api.reachable()
@@ -934,22 +973,24 @@ def main():
 
     now = datetime.now(timezone.utc).replace(microsecond=0)
     versions = payment_versions(api, o, services["payment-service"])
-    start = now - timedelta(minutes=history)
+    # The incident timeline starts here: now for a live run, 30 minutes ago for --past-incidents.
+    timeline = now - timedelta(minutes=incident_minutes)
+    start = timeline - timedelta(minutes=history)
     first_run = last_seen is None or last_seen < start
     if not first_run:
         # Earlier demo data is still in the window: only fill the gap, so no minute counts twice.
         start = last_seen + timedelta(seconds=1)
-    world = World(live_start=now, payment_versions=versions, first_run=first_run)
+    world = World(live_start=timeline, payment_versions=versions, first_run=first_run)
 
-    minutes = (now - start).total_seconds() / 60.0
+    minutes = (timeline - start).total_seconds() / 60.0
     if minutes >= 1:
         if first_run:
             print("Loading %d minutes of normal history..." % round(minutes))
         else:
             print("Demo data from an earlier run found: filling the last %d minutes only." % round(minutes))
         t, loaded = start, 0.0
-        while t < now:
-            seconds = min(300.0, (now - t).total_seconds())
+        while t < timeline:
+            seconds = min(300.0, (timeline - t).total_seconds())
             send(api, keys, world, world.generate(t, seconds), t)
             loaded += seconds / 60.0
             sys.stdout.write("\r  %3.0f of %d minutes" % (loaded, round(minutes)))
@@ -958,7 +999,18 @@ def main():
         print("\nHistory loaded.")
     if first_run and history >= 60:
         announce(api, keys, "order-service", "1.8.0", "Show delivery estimates on the order page", "9f3c2e1a",
-                 now - timedelta(minutes=60))
+                 timeline - timedelta(minutes=60))
+
+    if args.past_incidents:
+        if timeline < start:
+            print("Demo data already reaches into the last 30 minutes: wait half an hour, or use the live run.")
+            return
+        print("Loading the last 30 minutes with the three problems in them...")
+        play(api, keys, world, versions, timeline, now, live=False)
+        print("\nDone. Live detection only looks at the last few minutes, so it will not report these.")
+        print("Find them with Replay: Anomalies > Replay a past period, from %s to %s UTC."
+              % ((timeline - timedelta(minutes=30)).strftime("%H:%M"), now.strftime("%H:%M")))
+        return
 
     if args.live_minutes <= 0:
         print("Done. Open the web app; data is processed within a few seconds.")
@@ -973,37 +1025,8 @@ def main():
     print("  minute %2d  payment-service %s fixes the query" % (DEPLOY_FIX, versions[2]))
     print("  minute %2d  all healthy again" % max(SUPPLIER_DOWN[1], MOBILE_DROP[1]))
     print("Anomalies appear 3-5 minutes after each problem starts; incidents follow on the next detection run.")
-    announced = set()
-    last = now
-    end = now + timedelta(minutes=args.live_minutes)
-    step = 15
     try:
-        while last < end:
-            target = last + timedelta(seconds=step)
-            delay = (target - datetime.now(timezone.utc)).total_seconds()
-            if delay > 0:
-                time.sleep(delay)
-            minute = world.minute_of(last)
-            if minute >= DEPLOY_BAD and "bad" not in announced:
-                announced.add("bad")
-                announce(api, keys, "payment-service", versions[1], "Faster checkout: new payment lookup query",
-                         "c0ffee42", last)
-            if minute >= DEPLOY_FIX and "fix" not in announced:
-                announced.add("fix")
-                announce(api, keys, "payment-service", versions[2], "Add index on payments(order_id, status)",
-                         "a11ce5ed", last)
-            send(api, keys, world, world.generate(last, step), last)
-            last = target
-            state = []
-            if world.payment_broken(last):
-                state.append("payments failing")
-            if world.supplier_down(last):
-                state.append("supplier down")
-            if world.mobile_drop(last):
-                state.append("mobile traffic down")
-            sys.stdout.write("\r  minute %4.1f of %d  %-60s" % (world.minute_of(last), args.live_minutes,
-                                                               ", ".join(state) or "all healthy"))
-            sys.stdout.flush()
+        play(api, keys, world, versions, now, now + timedelta(minutes=args.live_minutes), live=True)
     except KeyboardInterrupt:
         print("\nStopped.")
         return

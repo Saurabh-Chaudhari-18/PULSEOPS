@@ -82,6 +82,8 @@ The words PulseOps uses, in alphabetical order.
 
 **Regression.** A resolved error issue that happened again; PulseOps reopens it by itself.
 
+**Replay.** Running anomaly detection again over a past period of stored telemetry, minute by minute; its results are kept apart from live data.
+
 **Retention.** How long each kind of data is kept before it's deleted.
 
 **Robust z-score.** How many spreads (MAD-based) a value is from the median. Detection's main score.

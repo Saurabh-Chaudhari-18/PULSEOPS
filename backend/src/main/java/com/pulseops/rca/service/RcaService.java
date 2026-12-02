@@ -138,19 +138,9 @@ public class RcaService {
                 rs.getTimestamp("window_start").toInstant()), org, incidentId);
 
         Instant now = clock.instant();
-        Instant start = anomalies.stream().map(LinkedAnomaly::windowStart).min(Comparator.naturalOrder())
-                .map(t -> t.minus(LEAD)).orElse(incident.detectedAt().minus(Duration.ofMinutes(15)));
+        Instant firstWindow = anomalies.stream().map(LinkedAnomaly::windowStart).min(Comparator.naturalOrder())
+                .orElse(null);
         Instant end = incident.end() == null || incident.end().isAfter(now) ? now : incident.end();
-        if (Duration.between(start, end).compareTo(MAX_PERIOD) > 0) {
-            end = start.plus(MAX_PERIOD);
-        }
-        if (Duration.between(start, end).compareTo(MIN_PERIOD) < 0) {
-            start = end.minus(MIN_PERIOD);
-        }
-        Duration length = Duration.between(start, end);
-        Duration baseLength = length.compareTo(MIN_BASELINE) < 0 ? MIN_BASELINE
-                : length.compareTo(MAX_PERIOD) > 0 ? MAX_PERIOD : length;
-        Instant baselineFrom = start.minus(baseLength);
 
         Map<UUID, String> services = new LinkedHashMap<>();
         anomalies.forEach(a -> services.putIfAbsent(a.serviceId(), a.serviceName()));
@@ -165,19 +155,54 @@ public class RcaService {
                 services.put(rs.getObject("id", UUID.class), rs.getString("name"));
             }, org, incident.projectId());
         }
+        PeriodAnalysis result = analyzePeriod(access, services, anomalies.stream()
+                .map(a -> new AnomalyFact(a.metric(), a.scope(), a.severity(), a.reason())).toList(),
+                firstWindow, incident.detectedAt(), end);
+        List<Hypothesis> hypotheses = result.hypotheses();
+        Period period = result.period();
+        Period baseline = result.baseline();
+        History history = similar(org, incident, anomalies, hypotheses);
+        store(org, incidentId, actorId, hypotheses, history, period, baseline);
+        return get(access, incidentId);
+    }
 
+    /** Hypotheses for a period and the baseline they were compared with. */
+    public record PeriodAnalysis(Period period, Period baseline, List<Hypothesis> hypotheses) {
+    }
+
+    /**
+     * The analysis itself, for any period: from a little before the first anomaly's window (or 15
+     * minutes before {@code detectedAt} when there is none) to {@code end}, compared with the period
+     * before it. Incidents use it, and so does replay (ADR-038), which has no incident to store into.
+     */
+    public PeriodAnalysis analyzePeriod(OrgAccess access, Map<UUID, String> services, List<AnomalyFact> anomalies,
+                                        Instant firstWindowStart, Instant detectedAt, Instant end) {
+        Instant start = firstWindowStart != null ? firstWindowStart.minus(LEAD) : detectedAt.minus(Duration.ofMinutes(15));
+        if (Duration.between(start, end).compareTo(MAX_PERIOD) > 0) {
+            end = start.plus(MAX_PERIOD);
+        }
+        if (Duration.between(start, end).compareTo(MIN_PERIOD) < 0) {
+            start = end.minus(MIN_PERIOD);
+        }
+        Duration length = Duration.between(start, end);
+        Duration baseLength = length.compareTo(MIN_BASELINE) < 0 ? MIN_BASELINE
+                : length.compareTo(MAX_PERIOD) > 0 ? MAX_PERIOD : length;
+        Instant baselineFrom = start.minus(baseLength);
         List<ServiceSignals> collected = new ArrayList<>();
         for (Map.Entry<UUID, String> s : services.entrySet()) {
             collected.add(collector.collect(access, s.getKey(), s.getValue(), baselineFrom, start, end));
         }
-        Signals signals = new Signals(start, end, baselineFrom, anomalies.stream()
-                .map(a -> new AnomalyFact(a.metric(), a.scope(), a.severity(), a.reason())).toList(), collected);
-        List<Hypothesis> hypotheses = RootCauseRules.evaluate(signals);
-        History history = similar(org, incident, anomalies, hypotheses);
-        Period period = new Period(start, end);
-        Period baseline = new Period(baselineFrom, start);
-        store(org, incidentId, actorId, hypotheses, history, period, baseline);
-        return get(access, incidentId);
+        List<Hypothesis> hypotheses = RootCauseRules.evaluate(new Signals(start, end, baselineFrom, anomalies, collected));
+        return new PeriodAnalysis(new Period(start, end), new Period(baselineFrom, start), hypotheses);
+    }
+
+    /** How a hypothesis is shown; the same fields as a stored analysis. */
+    public static HypothesisView view(Hypothesis h) {
+        Map<String, Object> ev = h.evidence() == null ? Map.of() : h.evidence();
+        return new HypothesisView(h.code(), h.title(), h.summary(), h.confidence(), label(h.confidence()),
+                h.serviceName(), h.observations(), h.against(), h.steps(), strings(ev.get("traceIds")),
+                str(ev.get("operation")), str(ev.get("logMessage")), str(ev.get("dependency")), str(ev.get("version")),
+                str(ev.get("previousVersion")), str(ev.get("commitSha")));
     }
 
     /** Called by the detection job: analyse active incidents whose analysis is missing or outdated. */

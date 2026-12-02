@@ -21,6 +21,7 @@ Type the start of an action in **Filter by action**: `incident.` shows everythin
 | Deployments | `deployment.recorded`, `deployment.deleted` |
 | Service levels | `slo.created`, `slo.updated`, `slo.deleted` |
 | Errors | `error_issue.updated` (resolved, ignored, reopened or assigned) |
+| Replay | `replay.created`, `replay.cancelled`, `replay.deleted` |
 | Incidents and anomalies | `incident.created`, `incident.updated`, `incident.analysis_run`, `anomaly.dismissed` |
 | Alerts | `alert_rule.created`, `alert_rule.updated`, `alert_rule.deleted`, `notification_channel.created`, `notification_channel.updated`, `notification_channel.deleted`, `notification_channel.tested` |
 | Retention | `retention.updated`, `retention.reset` |

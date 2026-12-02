@@ -9,6 +9,15 @@ Optimized for an 8 GB RAM machine. Docker is **optional** for local development 
 - Python 3.11+
 - PostgreSQL 15/16 (native install, or Docker if you prefer)
 
+## One command on Windows
+
+```powershell
+.\scripts\start-dev.ps1            # database container, ML service and web app; waits for the backend
+.\scripts\start-dev.ps1 -Stop      # stops them again (the backend stops in IntelliJ)
+```
+
+It starts Docker Desktop if needed, then the `pulseops-pg` container (creating it with the development role and databases the first time), the ML service and the web app in their own windows, and waits for the backend you start in IntelliJ. Packages are installed the first time and again only when `requirements*.txt` or `package-lock.json` change. The ML secret is read from `PULSEOPS_ML_SECRET`, else from the PulseOpsApplication run configuration in IntelliJ, else asked for, and is passed to the ML window through its environment, never on a command line. Options: `-BackendPort` (default 18080), `-SkipMl`, `-SkipWeb`, `-Container`, `-DatabasePort`.
+
 ## dev-lite: run components individually
 
 ### 1. Database
@@ -189,12 +198,12 @@ It signs in as `demo@example.com`, creates (or reuses) the applications **Shop**
 | Live minute | What happens | What PulseOps should show |
 |---|---|---|
 | 3 | payment-service 2.5.0 deployed: a new query takes ~1 s, the pool fills, 22% of payments time out | Deployment marker; anomalies on payment-service (latency, errors, database p95, pool) and upstream from minute ~6; an incident whose analysis points to the deployment and the slow query |
-| 8 | Supplier API outage | inventory-service errors and latency from minute ~11; analysis: failing dependency `supplier-api` |
-| 14 | mobile-bff traffic falls by 90% | Request-rate drop on mobile-bff and user-service from minute ~17 |
+| 8 | Supplier API outage | inventory-service errors and latency from minute ~11, joining the open Shop incident; its analysis adds failing dependency `supplier-api` |
+| 14 | mobile-bff traffic falls by 90% | Request-rate drop on mobile-bff and user-service from minute ~17: a second incident |
 | 15 | payment-service 2.5.1 fixes the query | Second deployment marker; the payment anomalies recover |
 | 22 | Everything healthy | Incidents' anomalies recover |
 
-Options: `--history-minutes` (30–1440), `--live-minutes` (0 = history only). Running it again continues where the last run stopped: only the gap since the last data is filled (no minute is counted twice) and the payment-service release numbers continue. The script refuses any address other than this machine.
+Options: `--history-minutes` (30–1440), `--live-minutes` (0 = history only), `--past-incidents` (load the same 30-minute incident timeline as the last half hour of history, at once, then find it with Replay, ADR-038). Running it again continues where the last run stopped: only the gap since the last data is filled (no minute is counted twice) and the payment-service release numbers continue. The script refuses any address other than this machine.
 
 ## User documentation
 

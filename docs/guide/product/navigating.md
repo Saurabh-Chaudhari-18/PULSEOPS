@@ -29,7 +29,7 @@ Screens are grouped by what you are doing:
 |---|---|
 | **Observe** | [Overview](overview.md), [Services](services.md), [API monitoring](api-monitoring.md), [Database monitoring](database-monitoring.md), [Logs](logs.md), [Errors](errors.md), [Traces](traces.md), [Dependency map](dependency-map.md) |
 | **Respond** | [Anomalies](anomalies.md), [Incidents](incidents.md), [Root cause analysis](root-cause-analysis.md), [Alerts](alerts.md) |
-| **Insights** | [Analytics](analytics.md), [Service levels](service-levels.md) |
+| **Insights** | [Service levels](service-levels.md), [Analytics](analytics.md), [Replay](replay.md) |
 | **Set up** | [Applications](../admin/applications.md), Integrations, [Team](../admin/team-and-roles.md), Settings |
 
 The sidebar shows only the screens your role can open. Two live counts sit beside the menu items and refresh every minute: a **red count** on **Incidents** (incidents active right now) and a **grey count** on **Anomalies** (anomalies still open). A count reads `50+` when there are more than one page of them.

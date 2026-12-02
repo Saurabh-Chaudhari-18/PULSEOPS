@@ -10,7 +10,7 @@ PulseOps collects traces, logs, metrics and database calls from the applications
 - [What is PulseOps?](get-started/introduction.md) — What it does, how it works and what it does not do.
 - [Quickstart](get-started/quickstart.md) — Run PulseOps with Docker on your own machine in about ten minutes.
 - [Connect your first service](get-started/first-service.md) — Create an application, get a key and see your first data arrive.
-- [Explore with demo data](get-started/demo-data.md) — Three applications, seven services and three live incidents, with one command.
+- [Explore with demo data](get-started/demo-data.md) — Three applications, seven services and three live problems, with one command.
 :::
 
 ## Learn the product
@@ -21,6 +21,7 @@ PulseOps collects traces, logs, metrics and database calls from the applications
 - [Root cause analysis](product/root-cause-analysis.md) — How PulseOps ranks likely causes and what the confidence means.
 - [Alerts](product/alerts.md) — Rules, channels and the notifications they send.
 - [Service levels](product/service-levels.md) — Objectives, error budgets and burn-rate alerts.
+- [Replay](product/replay.md) — Run detection again over a past period of stored data.
 - [Errors](product/errors.md) — Every exception grouped into issues you resolve, ignore and assign.
 :::
 

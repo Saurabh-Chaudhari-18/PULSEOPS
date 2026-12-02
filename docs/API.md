@@ -341,6 +341,20 @@ Under `/api/v1/organizations/{orgId}/errors`. Reading needs `telemetry.read`; tr
 | `GET /{id}?from&to` | `{issue, fingerprint, sampleMessage, sampleStackTrace, sampleTraceId, resolvedBy, resolvedByName, from, to, series, occurrences}`: hourly counts (default the last 7 days) and the 20 newest raw occurrences still kept (time, level, message, logger, trace and span ids). 404 `ISSUE_NOT_FOUND` |
 | `PATCH /{id}` `{status?, assigneeId?, unassign?}` | Updated detail. Resolving records who and when; a resolved issue that happens again reopens by itself (regression). Audited `error_issue.updated`. 400 `INVALID_STATUS` / `ASSIGNEE_NOT_MEMBER` |
 
+## Replay (JWT) — ADR-038
+
+Under `/api/v1/organizations/{orgId}/replays`. Reading needs `incident.read`; starting, cancelling and deleting need `incident.manage`. Results are kept apart from live data: no alert is sent and no live anomaly, incident or statistic changes.
+
+| Endpoint | Returns |
+|---|---|
+| `GET` | `{replays, limits {minMinutes: 15, maxHours: 72, keep: 20}}`: the 50 newest replays, newest first. Each: `id, from, to, projectId, projectName, serviceId, serviceName, sensitivity, status` (`queued`, `running`, `done`, `failed`, `cancelled`), `cancelRequested, minutesDone, minutesTotal, progress` (0–1), `summary` (null until done: `services, minutes, seriesEvaluated, seriesSkipped, skipReasons, anomaliesFound, incidentsFound, evaluationMinutes, historyMinutes, durationMs`), `error, createdAt, startedAt, finishedAt, createdByName` |
+| `GET /{id}` | `{replay, incidents, otherAnomalies, note}`. Each incident: `id, projectId, projectName, title, summary, severity, startedAt, endedAt` (null: still unusual at the end of the period), `services, period, baseline, hypotheses` (as in an incident's analysis), `analysisError, anomalies`. Each anomaly: `id, incidentId, serviceId, serviceName, metric, scope, anomalyType, severity, observedValue, expectedValue, score, reason, detectedAt` (the replayed minute), `lastSeenAt, windowStart, windowEnd, endedAt, occurrences`. 404 `REPLAY_NOT_FOUND` |
+| `POST` `{from, to, projectId?, serviceId?, sensitivity?}` | **202** + the queued replay; poll `GET /{id}` for progress. Times are rounded down to the minute; an end in the future becomes the newest complete minute. 400 `INVALID_PERIOD` / `PERIOD_TOO_SHORT` (under 15 minutes) / `PERIOD_TOO_LONG` (over 72 hours) / `INVALID_SENSITIVITY` (`low`, `medium`, `high`; default the server's) / `NO_DATA` (no requests or database calls in the period) / `SERVICE_NOT_IN_PROJECT`; 404 `PROJECT_NOT_FOUND` / `SERVICE_NOT_FOUND`; 409 `REPLAY_RUNNING` (one queued or running replay per organization). Audited `replay.created`. The newest 20 finished replays are kept |
+| `POST /{id}/cancel` | The replay: a waiting one is cancelled at once, a running one stops at its next minute and keeps nothing. Audited `replay.cancelled` |
+| `DELETE /{id}` | **204**; what it found goes with it. 409 `REPLAY_RUNNING` while it is queued or running. Audited `replay.deleted` |
+
+A replay that needs the ML service while it is down ends `failed` with the reason. One whose server stopped is marked `failed` ("Interrupted") within two minutes.
+
 ## Deployments (JWT) — ADR-031
 
 | Endpoint | Permission | Notes |

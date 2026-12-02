@@ -4,6 +4,14 @@ What changed, newest first. Upgrading is always "back up, pull, rebuild": see [B
 
 ## December 2026
 
+### Replay and a one-command start (2 December)
+
+- **Replay.** Run anomaly detection again over any past period of stored telemetry, from 15 minutes to 72 hours, for everything, one application or one service, at the sensitivity you choose. It shows the anomalies and incidents detection would have reported, minute by minute, with a root-cause analysis for each incident. Nobody is notified and live data doesn't change. See [Replay](../product/replay.md).
+- **Demo incidents at once.** `demo_data.py --past-incidents` loads the three demo incidents as past data in under a minute, ready to replay.
+- **One command to start on Windows.** `scripts\start-dev.ps1` starts the database container, the ML service and the web app in their own windows and waits for the backend; `-Stop` stops them. See [Development](../self-hosting/development.md).
+- The database check in CI now fails for any table with tenant data that does not enforce row-level security.
+- Upgrading applies one database migration (V20) automatically. The backend and the ML service from this release work together as before.
+
 ### Service levels, error tracking and daily patterns (2 December)
 
 - **Service levels.** Set objectives such as *99.9% of checkout requests succeed over 30 days* or *95% of order pages load within 1 s*, per service or per endpoint. Each shows the error budget left, burn rates, how long the budget lasts and a burn-down chart. See [Service levels](../product/service-levels.md).

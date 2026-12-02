@@ -35,6 +35,7 @@ What PulseOps doesn't do yet, or does differently from what you might expect. Ea
 | Incidents group by **application and time**: two unrelated problems in one application at once share an incident; one problem across two applications opens two. | Read the linked anomalies and hypotheses to tell them apart. |
 | An old incident's **evidence lists empty out** once its raw telemetry passes retention. The anomalies, analysis, timeline and notes remain. | Keep raw data longer if you review incidents late. |
 | Root-cause weights are **hand-tuned**, not learned from labelled incidents. | Treat hypotheses as leads; check the evidence. |
+| The analysed period starts a few minutes **before** the first anomaly, so a sudden **traffic drop** is averaged with normal minutes and often misses the *Traffic stopped reaching the service* rule (it needs traffic at half or less). | Read the anomalies themselves: a request-rate drop on every endpoint of a service points the same way. |
 | A **rollback within the hour**, while the newer version still reports, isn't detected from telemetry. | Announce rollbacks from the pipeline or record them by hand. |
 
 ## Service levels and errors
@@ -46,6 +47,15 @@ What PulseOps doesn't do yet, or does differently from what you might expect. Ea
 | Error grouping is a heuristic: one problem reached by different code paths can become two issues, and two problems with the same top frames one. | Resolve duplicates together; the trace of an occurrence shows the real path. |
 | No alert on *new* error issues yet. | Check **Errors** sorted by **Newest issues** after each release. |
 | If counting an error batch fails, those lines are kept but missing from the issue's counts. | Rare; the log lines and their traces are still there. |
+
+## Replay
+
+| Limitation | Work-around |
+|---|---|
+| At most 72 hours per replay, and only as far back as the data is kept. | Replay a longer stretch in parts; raise retention if you need to look further back. |
+| Over a long period, the busiest endpoints are chosen for the whole period, so an endpoint busy only briefly may not be judged on its own (the service as a whole still is). | Replay a shorter period around the time you care about. |
+| Replayed incidents are a report: they can't be acknowledged, assigned or resolved. | Report a manual incident if one needs to be worked on. |
+| A replay runs in the backend that accepted it; if that backend stops, the replay is marked failed. | Start it again. |
 
 ## Alerts
 

@@ -25,6 +25,25 @@ Run PulseOps from source to change it, debug it, or run its tests. Each part run
 | `docs/` | Design documents (architecture, decisions, API, security) and this guide (`docs/guide`) |
 | `performance/jmeter/` | The load-test plan |
 
+## One command on Windows
+
+Once the database container exists, the ML service has its `.venv` and you have run the backend from IntelliJ once, this starts everything but the backend:
+
+```powershell
+.\scripts\start-dev.ps1
+```
+
+| Step | What it does |
+|---|---|
+| Database | Starts Docker Desktop if it isn't running, then the `pulseops-pg` container on port 5433. If the container doesn't exist, it creates it with the `pulseops_app` role and the `pulseops_dev` and `pulseops_it` databases. |
+| ML service | Opens a window that creates `.venv` if missing, installs packages when `requirements*.txt` changed, and runs it on port 8500. The secret comes from `PULSEOPS_ML_SECRET`, else from your IntelliJ run configuration, else it asks; it is passed to the window through its environment, never on a command line. |
+| Web app | Opens a window that runs `npm install` when `package-lock.json` changed, then `npm run dev` on port 5173, pointed at the backend. |
+| Backend | Asks you to start `PulseOpsApplication` in IntelliJ and waits up to 3 minutes for it. |
+
+Options: `-BackendPort 8080` if your backend uses another port (default 18080), `-SkipMl`, `-SkipWeb`. `.\scripts\start-dev.ps1 -Stop` stops the ML service, the web app and the database container (its data is kept).
+
+The rest of this page does the same steps by hand.
+
 ## 1. Database
 
 With Docker (about 40 MB of memory when idle):
@@ -96,7 +115,7 @@ The dev server passes `/api` to `http://localhost:8080`. If your backend uses an
 
 ## 5. Data to look at
 
-- `python scripts/demo_data.py --url http://localhost:8080` creates three applications with realistic traffic and three live incidents. See [Demo data](../get-started/demo-data.md).
+- `python scripts/demo_data.py --url http://localhost:8080` creates three applications with realistic traffic and three live problems; add `--past-incidents` to load them as past data at once and find them with [Replay](../product/replay.md). See [Demo data](../get-started/demo-data.md).
 - `examples/order-service` is a real Spring Boot service to run with the OpenTelemetry Java agent; its README walks through it.
 
 ## Tests

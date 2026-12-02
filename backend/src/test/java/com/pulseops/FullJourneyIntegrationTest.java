@@ -207,7 +207,8 @@ class FullJourneyIntegrationTest {
                 + "/credentials"), "{\"name\":\"agent key\"}", 201)).get("key").asText();
 
         // 1. Traces (gzip, as configured by the guide). One resource names a service that does not exist.
-        Instant start = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MILLIS);
+        //    Two and a half minutes back, so the data's minute is complete for replay (step 16).
+        Instant start = Instant.now().minusSeconds(150).truncatedTo(ChronoUnit.MILLIS);
         byte[] traces = OtlpTestData.traces(
                 OtlpTestData.orderRequest(OtlpTestData.javaAgentResource("checkout"), start),
                 OtlpTestData.orderRequest(OtlpTestData.javaAgentResource("ghost"), start)).toByteArray();
@@ -612,6 +613,63 @@ class FullJourneyIntegrationTest {
         call(carol, get(orgApi + "/dependencies?from=" + Instant.now().minus(10, ChronoUnit.DAYS) + "&to="
                 + Instant.now()), null, 400);
 
+        // 16. Replay (ADR-038): detection over the past half hour of stored telemetry, in the background.
+        //     It finds what live detection found, analyses it, and changes nothing live.
+        String replays = orgApi + "/replays";
+        int liveIncidents = body(call(carol, get(orgApi + "/incidents?status=all"), null, 200)).get("incidents").size();
+        int liveAlerts = body(call(carol, get(orgApi + "/alerts/events"), null, 200)).get("events").size();
+        Instant replayTo = Instant.now();
+        call(carol, post(replays), String.format("{\"from\":\"%s\",\"to\":\"%s\"}",
+                replayTo.minus(5, ChronoUnit.MINUTES), replayTo), 400);                       // too short
+        call(carol, post(replays), String.format("{\"from\":\"%s\",\"to\":\"%s\"}",
+                replayTo.minus(10, ChronoUnit.DAYS), replayTo.minus(9, ChronoUnit.DAYS)), 400); // no data then
+        call(carol, post(replays), String.format("{\"from\":\"%s\",\"to\":\"%s\",\"sensitivity\":\"extreme\"}",
+                replayTo.minus(30, ChronoUnit.MINUTES), replayTo), 400);
+        JsonNode queued = body(call(carol, post(replays), String.format(
+                "{\"from\":\"%s\",\"to\":\"%s\",\"serviceId\":\"%s\",\"sensitivity\":\"high\"}",
+                replayTo.minus(30, ChronoUnit.MINUTES), replayTo, serviceId), 202));
+        String replayPath = replays + "/" + queued.get("id").asText();
+        assertThat(queued.get("projectId").asText()).isEqualTo(projectId);
+        JsonNode replay = null;
+        for (int i = 0; i < 100; i++) {
+            replay = body(call(carol, get(replayPath), null, 200));
+            String state = replay.at("/replay/status").asText();
+            if (!state.equals("queued") && !state.equals("running")) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+        assertThat(replay.at("/replay/status").asText()).as(replay.toString()).isEqualTo("done");
+        assertThat(replay.at("/replay/progress").asDouble()).isEqualTo(1.0);
+        assertThat(replay.at("/replay/summary/services").asInt()).isEqualTo(1);
+        assertThat(replay.at("/replay/summary/minutes").asInt()).isBetween(28, 30);
+        assertThat(replay.at("/replay/summary/anomaliesFound").asInt()).isEqualTo(1);
+        assertThat(replay.at("/replay/summary/incidentsFound").asInt()).isEqualTo(1);
+        JsonNode replayed = replay.get("incidents").get(0);
+        assertThat(replayed.get("title").asText()).isEqualTo("Latency increase on checkout");
+        assertThat(replayed.get("severity").asText()).isEqualTo("high");
+        assertThat(replayed.get("services").get(0).asText()).isEqualTo("checkout");
+        assertThat(replayed.get("hypotheses").size()).isGreaterThanOrEqualTo(1);
+        assertThat(replayed.get("period").get("from").isNull()).isFalse();
+        JsonNode replayedAnomaly = replayed.get("anomalies").get(0);
+        assertThat(replayedAnomaly.get("metric").asText()).isEqualTo("response_latency");
+        Instant replayedAt = Instant.parse(replayedAnomaly.get("detectedAt").asText());
+        assertThat(replayedAt).as("detected at a replayed minute, not now")
+                .isEqualTo(replayedAt.truncatedTo(ChronoUnit.MINUTES))
+                .isBeforeOrEqualTo(Instant.parse(replay.at("/replay/to").asText()));
+        assertThat(replayedAnomaly.get("occurrences").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(replay.get("otherAnomalies")).isEmpty();
+        assertThat(replay.get("note").asText()).contains("Nobody was notified");
+        assertThat(body(call(carol, get(orgApi + "/incidents?status=all"), null, 200)).get("incidents").size())
+                .as("replay never opens live incidents").isEqualTo(liveIncidents);
+        assertThat(body(call(carol, get(orgApi + "/alerts/events"), null, 200)).get("events").size())
+                .as("replay never fires alerts").isEqualTo(liveAlerts);
+        JsonNode replayList = body(call(carol, get(replays), null, 200));
+        assertThat(replayList.get("replays").get(0).get("id").asText()).isEqualTo(queued.get("id").asText());
+        assertThat(replayList.at("/limits/maxHours").asInt()).isEqualTo(72);
+        call(carol, delete(replayPath), null, 204);
+        call(carol, get(replayPath), null, 404);
+
         call(carol, get(monitoring + "/summary?from=not-a-time"), null, 400);
         Session mallory = registerAndLogin("mallory-" + suffix + "@it.test");
         call(mallory, get(monitoring + "/summary"), null, 404);
@@ -626,6 +684,9 @@ class FullJourneyIntegrationTest {
         call(mallory, get("/api/v1/organizations/" + orgId + "/retention"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/deployments"), null, 404);
         call(mallory, get("/api/v1/organizations/" + orgId + "/dependencies"), null, 404);
+        call(mallory, get("/api/v1/organizations/" + orgId + "/replays"), null, 404);
+        call(mallory, post("/api/v1/organizations/" + orgId + "/replays"), String.format(
+                "{\"from\":\"%s\",\"to\":\"%s\"}", replayTo.minus(30, ChronoUnit.MINUTES), replayTo), 404);
         call(mallory, post("/api/v1/organizations/" + orgId + "/services/" + serviceId + "/deployments"),
                 "{\"version\":\"evil\"}", 404);
     }

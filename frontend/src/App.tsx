@@ -186,6 +186,22 @@ const router = createBrowserRouter([
                         ),
                       },
                       {
+                        path: 'replays',
+                        handle: title('Replay'),
+                        lazy: screen(
+                          () => import('./pages/replays/ReplaysPage'),
+                          (m) => m.ReplaysPage,
+                        ),
+                      },
+                      {
+                        path: 'replays/:replayId',
+                        handle: title('Replay'),
+                        lazy: screen(
+                          () => import('./pages/replays/ReplayDetailPage'),
+                          (m) => m.ReplayDetailPage,
+                        ),
+                      },
+                      {
                         path: 'anomalies',
                         handle: title('Anomalies'),
                         lazy: screen(

@@ -52,6 +52,7 @@ In the Docker deployment an unprivileged nginx container serves the app and prox
 | `deployment` | Versions of each service: detected from telemetry, announced by pipelines, recorded by people |
 | `slo` | Service level objectives, error budgets and burn rates (ADR-035) |
 | `errors` | Error fingerprints and issues: grouping, counts, triage (ADR-036) |
+| `replay` | Detection over a past period, kept apart from live data (ADR-038) |
 | `topology` | Dependency map from spans |
 | `retention` | Retention policies and the hourly cleanup job |
 | `audit` | Append-only audit log |
@@ -72,8 +73,9 @@ In the Docker deployment an unprivileged nginx container serves the app and prox
 8. **Deployments** (ADR-031): processing notes each batch's `service.version`; a new version (or a rollback after an hour's absence) becomes a deployment. Pipelines can announce deployments with their integration key. Root-cause analysis checks deployments around the problem's start; charts mark them.
 9. **Error issues** (ADR-036): error lines get a fingerprint when stored; after the batch, its issues and hourly counts are updated in a separate transaction.
 10. **Service levels** (ADR-035): on request, good and bad requests of each objective are counted from the API aggregates; burn-rate rules are evaluated with the other alerts.
-11. **Dependency map** (ADR-033): on request, spans of the period are aggregated into service-to-service, database, queue and external edges.
-12. **Dashboard:** REST with keyset pagination for lists; the web app refreshes live time ranges by polling (no server push in v1).
+11. **Replay** (ADR-038), on request: a background thread reads a past period once per service, sends the ML service each minute's series as live detection would have, follows the live anomaly and incident rules in memory, analyses each incident found, and stores the results in their own tables.
+12. **Dependency map** (ADR-033): on request, spans of the period are aggregated into service-to-service, database, queue and external edges.
+13. **Dashboard:** REST with keyset pagination for lists; the web app refreshes live time ranges by polling (no server push in v1).
 
 ## 4. Tenancy
 
