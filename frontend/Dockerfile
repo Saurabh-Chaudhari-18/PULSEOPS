@@ -2,7 +2,7 @@
 # /api and /otlp to the backend so the browser and agents see a single origin.
 # Build context: the frontend/ directory (see deployment/docker-compose.yml).
 
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
