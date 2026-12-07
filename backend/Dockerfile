@@ -1,7 +1,7 @@
 # PulseOps backend — built from source, run as a non-root user on a JRE-only image.
 # Build context: the backend/ directory (see deployment/docker-compose.yml).
 
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /src
 COPY pom.xml .
 COPY src ./src
