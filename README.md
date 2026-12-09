@@ -1,12 +1,34 @@
 # PulseOps
 
+[![CI](https://github.com/Saurabh-Chaudhari-18/PULSEOPS/actions/workflows/ci.yml/badge.svg)](https://github.com/Saurabh-Chaudhari-18/PULSEOPS/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1)
+![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-OTLP%2FHTTP-425CC7)
+
 **Application observability and incident intelligence, self-hosted or as a service.**
 
 PulseOps watches the applications you already run. Connect a service with the OpenTelemetry Java agent, any OpenTelemetry SDK, or a plain REST call, and PulseOps shows its API traffic, latency, errors, logs, traces and database calls in one place. It learns each service's normal behaviour, flags what departs from it, groups related findings into incidents, and ranks likely root causes with the evidence behind each one.
 
-Everything is free and open source. No paid AI APIs, no hosted dependencies.
+Built only on open-source components: no paid AI APIs, no hosted dependencies.
 
-> **Status:** feature-complete for v1 in code (phases 0–19). Phases 0–13 and the first frontend screens are verified on a developer PC; phases 14–19, the remaining screens and the Docker images are written and checked in the build workspace but still need their first full run on a PC. Load-test numbers have not been measured yet. See [IMPLEMENTATION_STATUS](docs/IMPLEMENTATION_STATUS.md) for exactly what has been run where. PulseOps is **not** claimed to be production-ready.
+> **Status:** phases 0–18 complete, phase 19 in progress ([IMPLEMENTATION_STATUS](docs/IMPLEMENTATION_STATUS.md)). CI builds and tests every component on each push. Load-test numbers have not been measured yet, and PulseOps is **not** claimed to be production-ready: known gaps are listed openly in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
+
+## Highlights for reviewers
+
+The engineering decisions worth a look, with the code that implements each:
+
+| Decision | Why | Where |
+|---|---|---|
+| **Tenant isolation enforced twice** | Membership checks on every request, *and* PostgreSQL `FORCE ROW LEVEL SECURITY` on 33 tenant tables. A bug in application code returns no rows, never another tenant's rows. | [`TenantAwareDataSource.java`](backend/src/main/java/com/pulseops/common/tenancy/TenantAwareDataSource.java), [`V8__row_level_security.sql`](backend/src/main/resources/db/migration/V8__row_level_security.sql) |
+| **Refresh-token rotation with reuse detection** | Each refresh token works once and is stored hashed. Replaying an old one revokes every session for that user and writes an audit event. | [`RefreshTokenService.java`](backend/src/main/java/com/pulseops/auth/service/RefreshTokenService.java) |
+| **Hardened OTLP ingestion** | Integration keys stored only as SHA-256 hashes, per-key rate limits, 1 MiB compressed body limit and a 16 MiB cap on decompressed gzip (no decompression bombs). | [`OtlpController.java`](backend/src/main/java/com/pulseops/otlp/api/OtlpController.java), [`OtlpPayload.java`](backend/src/main/java/com/pulseops/otlp/decode/OtlpPayload.java) |
+| **Mergeable latency histograms** | Per-minute bucket arrays can be added together, so p50/p95/p99 stay exact when minutes roll up into hours. | [`LatencyHistogram.java`](backend/src/main/java/com/pulseops/processing/service/LatencyHistogram.java) |
+| **Robust anomaly baselines** | Median with 1.4826 × MAD spread instead of mean and standard deviation, so the spikes being hunted don't distort the baseline; also compared with the same time yesterday and last week. | [`ml-service/app/detection.py`](ml-service/app/detection.py) |
+| **Incidents, not alert storms** | Related anomalies are grouped into one incident; ten evidence-based rules rank likely root causes, and TF-IDF finds similar past incidents. | [`IncidentCorrelator.java`](backend/src/main/java/com/pulseops/incident/service/IncidentCorrelator.java), [`RootCauseRules.java`](backend/src/main/java/com/pulseops/rca/service/RootCauseRules.java) |
+| **Tested against a real failure** | A sample Spring Boot service with a fault switch (`PUT /admin/chaos`): an injected slow-database fault opened exactly one critical incident grouping its four anomalies. | [`examples/order-service`](examples/order-service) |
+
+38 architecture decision records explain the trade-offs: [DECISIONS](docs/DECISIONS.md).
 
 ## What it does
 
@@ -29,12 +51,13 @@ Everything is free and open source. No paid AI APIs, no hosted dependencies.
 
 ## Architecture
 
-```
- instrumented apps ──OTLP/HTTP or REST──►┐
-                                         ▼
- browser ──► web (nginx: UI, /api, /otlp) ──► backend (Spring Boot) ──► PostgreSQL 16 (row-level security)
-                                                     │
-                                                     └──► ml-service (FastAPI, anomaly detection)
+```mermaid
+flowchart LR
+    apps["Instrumented apps<br/>(OTel Java agent, any OTel SDK, REST)"] -- "OTLP/HTTP protobuf · REST" --> web
+    browser["Browser"] --> web["web<br/>nginx: UI, /api, /otlp"]
+    web --> backend["backend<br/>Spring Boot 3.5 · Java 21<br/>modular monolith"]
+    backend --> db[("PostgreSQL 16<br/>FORCE ROW LEVEL SECURITY")]
+    backend --> ml["ml-service<br/>FastAPI · median/MAD"]
 ```
 
 A modular Spring Boot monolith (Java 21), a stateless Python ML service and a React single-page app over one PostgreSQL database. Tenants are separated twice: by membership checks on every request and by PostgreSQL `FORCE ROW LEVEL SECURITY` on every tenant table. Details: [ARCHITECTURE](docs/ARCHITECTURE.md), [SECURITY](docs/SECURITY.md).
@@ -83,3 +106,8 @@ Runs on an 8 GB machine without Docker: PostgreSQL, the backend, the ML service 
 ## Security
 
 Please report vulnerabilities privately to the maintainers rather than in public issues. The controls in place and the known gaps are listed in [SECURITY](docs/SECURITY.md).
+
+## Author
+
+Built by **Saurabh Chaudhari**, Java backend / full-stack engineer in Pune, India.
+[Portfolio](https://saurabhbuilds.co.in) · [LinkedIn](https://www.linkedin.com/in/saurabh-chaudhari18) · [GitHub](https://github.com/Saurabh-Chaudhari-18)
